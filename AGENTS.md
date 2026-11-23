@@ -668,10 +668,16 @@ change different files), and each repo's check applies the other's installed pat
   (`shelfFrost` 0.75, was 0.5), and the cut's shadow went from 0.11 / 0.04 to 0.08 / 0.03 with them.
   An error is critical urgency, or a transfer stopped with a `jobError` (jobs are always normal
   urgency, and a cancelled one closes without a popup: `JobPrivate::finish`). It gets the colour
-  scheme's `negativeTextColor` over the whole glass, 0.22 on dark glass and 0.14 on light (over the
+  scheme's `negativeTextColor` over the whole glass, 0.4 on dark glass and 0.3 on light (over the
   haze, under the cut's shadow and the text); `plasma-glass-test-notifications critical` shows one.
-  Edited and checked on the build VM (check-patches.sh in its t14 root), the binary package built
-  there.
+  Tuned in the laptop's preview (`popup.sh notify`, the user's nebula wallpaper): at 0.22 the dark
+  glass only looked warmer over a warm wallpaper, 0.6 was red paint, 0.4 reads red and still glass;
+  the light glass at 0.25 looked mauve over blue. For that the applet alone was built in the build
+  VM's t14 root (a patched source tree, `cmake`, `ninja org.kde.plasma.notifications`, 45 s, then
+  seconds) and loaded in the preview with `QT_PLUGIN_PATH` pointing at a copy of its
+  `plasma/applets/org.kde.plasma.notifications.so`: plasmashell takes the first applet of an id it
+  finds, so the installed one stays untouched. The notify preview copies the user's desktop layout,
+  wallpaper included, so `WALLPAPER` doesn't change it.
 - **QQuickWindow sees every press as accepted after delivery**, even on empty space. Handle input
   in QML, as the KRunner drag area does (a MouseArea under the content).
 - **KRunner's results model ends every refresh with `layoutChanged`**, which makes ListView recreate

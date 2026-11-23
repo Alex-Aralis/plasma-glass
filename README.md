@@ -318,8 +318,8 @@ refreshed.
     A screenshot shows as a rounded picture, 160 px tall, under the text (stock's blurred band slid up
     over the second line). No settings or close buttons (the history keeps them), no countdown bar,
     no coloured stripe on critical ones: an error (a critical notification, or a transfer that failed)
-    tints the whole glass red instead, the colour scheme's negative colour at 22% on the dark glass and
-    14% on the light. The arrow over the popup, the pointing hand only over its
+    tints the whole glass red instead, the colour scheme's negative colour at 40% on the dark glass and
+    30% on the light. The arrow over the popup, the pointing hand only over its
     buttons and links (a screenshot keeps Plasma's open hand, as it can be dragged out). Its text can't
     be selected (the history's still can); right-click anywhere on a popup for Copy Title, Copy Body
     (each only when the popup has one) and Copy All (the title on the first line, then the body), as

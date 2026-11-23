@@ -37,7 +37,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +    // scheme's negative colour over the frost, under the text. A cancelled transfer closes without a popup
 +    readonly property bool isError: modelInterface.urgency === NotificationManager.Notifications.CriticalUrgency
 +        || (modelInterface.jobState === NotificationManager.Notifications.JobStateStopped && modelInterface.jobError !== 0)
-+    readonly property real errorTint: notificationItem.darkGlass ? 0.22 : 0.14
++    readonly property real errorTint: notificationItem.darkGlass ? 0.4 : 0.3
 +    readonly property int glassRadius: 26 // generate.py's R: the glass's corners
 +    readonly property bool sectioned: notificationItem.hasExtraContent
 +    readonly property bool ownGlass: sectioned && !notificationItem.darkGlass
