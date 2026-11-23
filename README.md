@@ -39,7 +39,7 @@ notification cruft trimmed.
   (panning along when it's too long). Notification popups lead with the notification's own icon or
   picture, big, with the title and body in larger text beside it and the app's small icon and name
   across from the title. Their text sits on frosted glass;
-  a screenshot or buttons below it sit on slightly clearer glass. An error's glass is tinted red. They
+  a screenshot or buttons below it sit on slightly clearer glass. An error's glass is tinted red and frosted less. They
   lose their settings and close buttons and the countdown bar, and show a pointer when clicking them
   opens something.
 
@@ -308,10 +308,10 @@ refreshed.
     width (445 px at scale 1), so lines keep their length. More padding. Content (a screenshot, a long
     body) sits below a cut 16 px under the text, 16 px further down. On the light glass the part below
     the cut is frosted less: the popup draws the style's glass itself, as it is above the cut and at
-    three-quarter strength below (KWin's blur is the same). On the dark glass, where that left the parts
-    too alike, they get a white haze instead, 10% above the cut and 5% below it (10% over the whole
-    popup when it has no cut). A very light shadow falls from the cut (black at 3% on the light glass,
-    8% on the dark, easing out over 10 px). Controls (buttons, a reply field, a transfer's progress) sit on a shelf
+    65% strength below (KWin's blur is the same). On the dark glass, where that left the parts
+    too alike, they get a white haze instead, 10% above the cut and 3.5% below it (10% over the whole
+    popup when it has no cut). A very light shadow falls from the cut (black at 2% on the light glass,
+    5% on the dark, easing out over 10 px). Controls (buttons, a reply field, a transfer's progress) sit on a shelf
     set off from what's above them: under the text, below a cut on the glass frosted less; after
     content, on a frosted shelf at the bottom. Its edge is 12 px below what's above, and as far above
     the controls (20 px) as the glass's bottom edge is below them, so they sit in its middle.
@@ -319,7 +319,8 @@ refreshed.
     over the second line). No settings or close buttons (the history keeps them), no countdown bar,
     no coloured stripe on critical ones: an error (a critical notification, or a transfer that failed)
     tints the whole glass red instead, the colour scheme's negative colour at 40% on the dark glass and
-    30% on the light. The arrow over the popup, the pointing hand only over its
+    30% on the light, over glass frosted less so the red stays clear (40% of the haze on the dark
+    glass, 70% of the style's glass on the light). The arrow over the popup, the pointing hand only over its
     buttons and links (a screenshot keeps Plasma's open hand, as it can be dragged out). Its text can't
     be selected (the history's still can); right-click anywhere on a popup for Copy Title, Copy Body
     (each only when the popup has one) and Copy All (the title on the first line, then the body), as

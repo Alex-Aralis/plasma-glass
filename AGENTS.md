@@ -662,10 +662,15 @@ change different files), and each repo's check applies the other's installed pat
   (`qdbus6 org.kde.klipper /klipper org.kde.klipper.klipper.getClipboardContents`).
 - **Popups' frost above and below the cut, and errors in red** (2026-11-23, the user, on a long body's
   popup on the dark glass: "decrease the frosting differential between the title section and the body
-  section on these notifications. Also tint error notifications red"). Their frost now differs half as
-  much: on the dark glass the part below the cut gets half the haze (`cutFrost` 0.05 under
+  section on these notifications. Also tint error notifications red"). Their frost first differed half
+  as much: on the dark glass the part below the cut got half the haze (`cutFrost` 0.05 under
   `addedFrost` 0.1; none before), on the light glass three quarters of the style's glass
-  (`shelfFrost` 0.75, was 0.5), and the cut's shadow went from 0.11 / 0.04 to 0.08 / 0.03 with them.
+  (`shelfFrost` 0.75, was 0.5), and the cut's shadow went from 0.11 / 0.04 to 0.08 / 0.03. Then, the
+  same day: "slightly less shadow on the score mark, and slightly less frosting on the body. less
+  frosting on the error alert" (the score mark is the cut): `cutFrost` 0.035, `shelfFrost` 0.65, the
+  shadow 0.05 / 0.02, and an error's glass frosted less, `errorFrost` of it: 0.4 of the haze on dark
+  glass, 0.7 of the style's glass on light (PlasmaWindow's background item, or the popup's own glass,
+  at that opacity; KWin's blur is the same).
   An error is critical urgency, or a transfer stopped with a `jobError` (jobs are always normal
   urgency, and a cancelled one closes without a popup: `JobPrivate::finish`). It gets the colour
   scheme's `negativeTextColor` over the whole glass, 0.4 on dark glass and 0.3 on light (over the

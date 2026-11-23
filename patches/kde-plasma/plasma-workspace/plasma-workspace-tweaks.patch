@@ -13,7 +13,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
  import org.kde.notificationmanager as NotificationManager
  import plasma.applet.org.kde.plasma.notifications as NotificationsApplet
-@@ -20,11 +22,49 @@
+@@ -20,11 +22,55 @@
  
      property int popupWidth
      property bool showPopupTimeout
@@ -27,17 +27,22 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +    // is the same). PlasmaWindow's own background item, the content item's other child beside mainItem,
 +    // is then only hidden: its mask still gives KWin the blur's shape. (A layer on it re-rendered it, and
 +    // sent that mask, without end.) On dark glass that left the parts too alike, so they get a white haze
-+    // instead (addedFrost), over the whole popup when it has no cut, and half as much below the cut
-+    // (cutFrost). Their frost differs half as much as it did until 2026-11-23 (half strength below on
-+    // light glass, no haze there on dark), which set the title off from the body too much.
-+    readonly property real shelfFrost: 0.75
++    // instead (addedFrost), over the whole popup when it has no cut, and a third as much below the cut
++    // (cutFrost). Until 2026-11-23 the parts differed more (half strength below on light glass, no haze
++    // there on dark), which set the title off from the body too much; at half that, the body looked too
++    // frosted, so it's in between.
++    readonly property real shelfFrost: 0.65
 +    readonly property real addedFrost: 0.1
-+    readonly property real cutFrost: 0.05
++    readonly property real cutFrost: 0.035
 +    // An error (critical urgency, or a transfer that failed) tints the whole glass red: the colour
-+    // scheme's negative colour over the frost, under the text. A cancelled transfer closes without a popup
++    // scheme's negative colour over the frost, under the text. A cancelled transfer closes without a popup.
++    // Its glass is frosted less, so the red stays clear: errorFrost of the haze on dark glass, of the
++    // style's glass on light
 +    readonly property bool isError: modelInterface.urgency === NotificationManager.Notifications.CriticalUrgency
 +        || (modelInterface.jobState === NotificationManager.Notifications.JobStateStopped && modelInterface.jobError !== 0)
 +    readonly property real errorTint: notificationItem.darkGlass ? 0.4 : 0.3
++    readonly property real errorFrost: !isError ? 1 : notificationItem.darkGlass ? 0.4 : 0.7
++    readonly property real styleGlassOpacity: notificationItem.darkGlass ? 1 : errorFrost
 +    readonly property int glassRadius: 26 // generate.py's R: the glass's corners
 +    readonly property bool sectioned: notificationItem.hasExtraContent
 +    readonly property bool ownGlass: sectioned && !notificationItem.darkGlass
@@ -48,11 +53,12 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +    function showOwnBackground(): void {
 +        for (const child of contentItem.children) {
 +            if (child !== mainItem) {
-+                child.opacity = ownGlass ? 0 : 1;
++                child.opacity = ownGlass ? 0 : styleGlassOpacity;
 +            }
 +        }
 +    }
 +    onOwnGlassChanged: showOwnBackground()
++    onStyleGlassOpacityChanged: showOwnBackground()
 +    Component.onCompleted: showOwnBackground()
  
      // Maximum width the popup can take to not break out of the screen geometry.
@@ -64,7 +70,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
      readonly property int maximumContentWidth: Math.min((availableWidth > 0 ? availableWidth : Number.MAX_VALUE), popupWidth * 3)
  
      property alias modelInterface: notificationItem.modelInterface
-@@ -61,8 +101,8 @@
+@@ -61,8 +107,8 @@
          id: focusListener
          property bool wantsFocus: false
  
@@ -75,7 +81,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
          acceptedButtons: Qt.AllButtons
          hoverEnabled: true
-@@ -76,6 +116,122 @@
+@@ -76,6 +122,123 @@
              }
          }
  
@@ -87,6 +93,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +            width: notificationPopup.width
 +            height: notificationPopup.height
 +            visible: notificationPopup.ownGlass
++            opacity: notificationPopup.styleGlassOpacity
 +
 +            Item {
 +                width: parent.width
@@ -138,7 +145,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +            width: notificationPopup.width
 +            height: notificationPopup.sectioned ? notificationPopup.cutY : notificationPopup.height
 +            visible: notificationItem.darkGlass
-+            color: Qt.rgba(1, 1, 1, notificationPopup.addedFrost)
++            color: Qt.rgba(1, 1, 1, notificationPopup.addedFrost * notificationPopup.errorFrost)
 +            topLeftRadius: notificationPopup.glassRadius
 +            topRightRadius: notificationPopup.glassRadius
 +            bottomLeftRadius: notificationPopup.sectioned ? 0 : notificationPopup.glassRadius
@@ -150,7 +157,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +            width: notificationPopup.width
 +            height: notificationPopup.height - notificationPopup.shelfY
 +            visible: notificationItem.darkGlass && notificationItem.hasControlsShelf
-+            color: Qt.rgba(1, 1, 1, notificationPopup.addedFrost)
++            color: Qt.rgba(1, 1, 1, notificationPopup.addedFrost * notificationPopup.errorFrost)
 +            bottomLeftRadius: notificationPopup.glassRadius
 +            bottomRightRadius: notificationPopup.glassRadius
 +        }
@@ -161,7 +168,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +            width: notificationPopup.width
 +            height: notificationPopup.shelfY - notificationPopup.cutY
 +            visible: notificationItem.darkGlass && notificationPopup.sectioned
-+            color: Qt.rgba(1, 1, 1, notificationPopup.cutFrost)
++            color: Qt.rgba(1, 1, 1, notificationPopup.cutFrost * notificationPopup.errorFrost)
 +            bottomLeftRadius: notificationItem.hasControlsShelf ? 0 : notificationPopup.glassRadius
 +            bottomRightRadius: notificationItem.hasControlsShelf ? 0 : notificationPopup.glassRadius
 +        }
@@ -181,7 +188,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +        // (lighter since the parts' frost came closer)
 +        Rectangle {
 +            id: cutShadow
-+            readonly property real strength: notificationItem.darkGlass ? 0.08 : 0.03
++            readonly property real strength: notificationItem.darkGlass ? 0.05 : 0.02
 +            x: -notificationPopup.leftPadding
 +            y: notificationPopup.cutY - notificationPopup.topPadding
 +            width: notificationPopup.width
@@ -198,7 +205,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
          // Activate default action when dragging a file over the notification.
          DropArea {
              id: activateDefaultActionDropArea
-@@ -118,13 +274,43 @@
+@@ -118,13 +281,43 @@
              onTriggered: notificationItem.modelInterface.defaultActionInvoked()
          }
  
@@ -245,7 +252,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
              hoverEnabled: true
              draggable: notificationItem.modelInterface.notificationType != NotificationManager.Notifications.JobType
              onDismissRequested: NotificationsApplet.Globals.popupNotificationsModel.close(NotificationsApplet.Globals.popupNotificationsModel.index(notificationItem.modelInterface.index, 0))
-@@ -165,7 +351,8 @@
+@@ -165,7 +358,8 @@
                      if (interval <= 0) {
                          return false;
                      }
@@ -255,7 +262,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
                          return false;
                      }
                      if (notificationItem.modelInterface.replying
-@@ -201,10 +388,11 @@
+@@ -201,10 +395,11 @@
                      maximumLineCount: 8
                      bodyCursorShape: modelInterface.hasDefaultAction ? Qt.PointingHandCursor : 0
  
@@ -271,7 +278,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
                      // When notification is updated, restart hide timer
                      onTimeChanged: {
-@@ -216,11 +404,8 @@
+@@ -216,11 +411,8 @@
  
                      closable: true
  
