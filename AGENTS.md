@@ -660,6 +660,18 @@ change different files), and each repo's check applies the other's installed pat
   plasmashell (`popup.sh notify`) with `rdown`/`rup` in a scratch fakeinput, KWin scripts listing the
   menu windows (`w.popupMenu`) and the clipboard read back from the preview's Klipper
   (`qdbus6 org.kde.klipper /klipper org.kde.klipper.klipper.getClipboardContents`).
+- **Popups' frost above and below the cut, and errors in red** (2026-11-23, the user, on a long body's
+  popup on the dark glass: "decrease the frosting differential between the title section and the body
+  section on these notifications. Also tint error notifications red"). Their frost now differs half as
+  much: on the dark glass the part below the cut gets half the haze (`cutFrost` 0.05 under
+  `addedFrost` 0.1; none before), on the light glass three quarters of the style's glass
+  (`shelfFrost` 0.75, was 0.5), and the cut's shadow went from 0.11 / 0.04 to 0.08 / 0.03 with them.
+  An error is critical urgency, or a transfer stopped with a `jobError` (jobs are always normal
+  urgency, and a cancelled one closes without a popup: `JobPrivate::finish`). It gets the colour
+  scheme's `negativeTextColor` over the whole glass, 0.22 on dark glass and 0.14 on light (over the
+  haze, under the cut's shadow and the text); `plasma-glass-test-notifications critical` shows one.
+  Edited and checked on the build VM (check-patches.sh in its t14 root), the binary package built
+  there.
 - **QQuickWindow sees every press as accepted after delivery**, even on empty space. Handle input
   in QML, as the KRunner drag area does (a MouseArea under the content).
 - **KRunner's results model ends every refresh with `layoutChanged`**, which makes ListView recreate

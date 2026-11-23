@@ -13,7 +13,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
  import org.kde.notificationmanager as NotificationManager
  import plasma.applet.org.kde.plasma.notifications as NotificationsApplet
-@@ -20,11 +22,41 @@
+@@ -20,11 +22,49 @@
  
      property int popupWidth
      property bool showPopupTimeout
@@ -26,10 +26,18 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +    // frosted shelf of buttons), at shelfFrost of its strength below (its fill, rim and glow; KWin's blur
 +    // is the same). PlasmaWindow's own background item, the content item's other child beside mainItem,
 +    // is then only hidden: its mask still gives KWin the blur's shape. (A layer on it re-rendered it, and
-+    // sent that mask, without end.) On dark glass that left the parts too alike, so the frosted parts get
-+    // more frost instead: a white haze (addedFrost), over the whole popup when it has no cut.
-+    readonly property real shelfFrost: 0.5
++    // sent that mask, without end.) On dark glass that left the parts too alike, so they get a white haze
++    // instead (addedFrost), over the whole popup when it has no cut, and half as much below the cut
++    // (cutFrost). Their frost differs half as much as it did until 2026-11-23 (half strength below on
++    // light glass, no haze there on dark), which set the title off from the body too much.
++    readonly property real shelfFrost: 0.75
 +    readonly property real addedFrost: 0.1
++    readonly property real cutFrost: 0.05
++    // An error (critical urgency, or a transfer that failed) tints the whole glass red: the colour
++    // scheme's negative colour over the frost, under the text. A cancelled transfer closes without a popup
++    readonly property bool isError: modelInterface.urgency === NotificationManager.Notifications.CriticalUrgency
++        || (modelInterface.jobState === NotificationManager.Notifications.JobStateStopped && modelInterface.jobError !== 0)
++    readonly property real errorTint: notificationItem.darkGlass ? 0.22 : 0.14
 +    readonly property int glassRadius: 26 // generate.py's R: the glass's corners
 +    readonly property bool sectioned: notificationItem.hasExtraContent
 +    readonly property bool ownGlass: sectioned && !notificationItem.darkGlass
@@ -56,7 +64,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
      readonly property int maximumContentWidth: Math.min((availableWidth > 0 ? availableWidth : Number.MAX_VALUE), popupWidth * 3)
  
      property alias modelInterface: notificationItem.modelInterface
-@@ -61,8 +93,8 @@
+@@ -61,8 +101,8 @@
          id: focusListener
          property bool wantsFocus: false
  
@@ -67,7 +75,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
          acceptedButtons: Qt.AllButtons
          hoverEnabled: true
-@@ -76,6 +108,99 @@
+@@ -76,6 +116,122 @@
              }
          }
  
@@ -146,11 +154,34 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 +            bottomLeftRadius: notificationPopup.glassRadius
 +            bottomRightRadius: notificationPopup.glassRadius
 +        }
++        // dark glass below the cut: less haze, down to the shelf of controls or the glass's bottom edge
++        Rectangle {
++            x: -notificationPopup.leftPadding
++            y: notificationPopup.cutY - notificationPopup.topPadding
++            width: notificationPopup.width
++            height: notificationPopup.shelfY - notificationPopup.cutY
++            visible: notificationItem.darkGlass && notificationPopup.sectioned
++            color: Qt.rgba(1, 1, 1, notificationPopup.cutFrost)
++            bottomLeftRadius: notificationItem.hasControlsShelf ? 0 : notificationPopup.glassRadius
++            bottomRightRadius: notificationItem.hasControlsShelf ? 0 : notificationPopup.glassRadius
++        }
++
++        // an error's red, over the whole glass
++        Rectangle {
++            x: -notificationPopup.leftPadding
++            y: -notificationPopup.topPadding
++            width: notificationPopup.width
++            height: notificationPopup.height
++            visible: notificationPopup.isError
++            color: Qt.rgba(Kirigami.Theme.negativeTextColor.r, Kirigami.Theme.negativeTextColor.g, Kirigami.Theme.negativeTextColor.b, notificationPopup.errorTint)
++            radius: notificationPopup.glassRadius
++        }
 +
 +        // a very light shadow under the cut, as if the part above lay over the clearer glass below
++        // (lighter since the parts' frost came closer)
 +        Rectangle {
 +            id: cutShadow
-+            readonly property real strength: notificationItem.darkGlass ? 0.11 : 0.04
++            readonly property real strength: notificationItem.darkGlass ? 0.08 : 0.03
 +            x: -notificationPopup.leftPadding
 +            y: notificationPopup.cutY - notificationPopup.topPadding
 +            width: notificationPopup.width
@@ -167,7 +198,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
          // Activate default action when dragging a file over the notification.
          DropArea {
              id: activateDefaultActionDropArea
-@@ -118,13 +243,43 @@
+@@ -118,13 +274,43 @@
              onTriggered: notificationItem.modelInterface.defaultActionInvoked()
          }
  
@@ -214,7 +245,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
              hoverEnabled: true
              draggable: notificationItem.modelInterface.notificationType != NotificationManager.Notifications.JobType
              onDismissRequested: NotificationsApplet.Globals.popupNotificationsModel.close(NotificationsApplet.Globals.popupNotificationsModel.index(notificationItem.modelInterface.index, 0))
-@@ -165,7 +320,8 @@
+@@ -165,7 +351,8 @@
                      if (interval <= 0) {
                          return false;
                      }
@@ -224,7 +255,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
                          return false;
                      }
                      if (notificationItem.modelInterface.replying
-@@ -201,10 +357,11 @@
+@@ -201,10 +388,11 @@
                      maximumLineCount: 8
                      bodyCursorShape: modelInterface.hasDefaultAction ? Qt.PointingHandCursor : 0
  
@@ -240,7 +271,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
                      // When notification is updated, restart hide timer
                      onTimeChanged: {
-@@ -216,11 +373,8 @@
+@@ -216,11 +404,8 @@
  
                      closable: true
  
@@ -538,7 +569,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/delegates
 -
 +// The icon first: the notification's own icon or picture, big, on the left (with none, the text starts
 +// at the left), the title with the app's small icon and name across from it, the body under the title.
-+// No header row, no countdown bar, no stripe on critical ones.
++// No header row, no countdown bar, no stripe on critical ones (NotificationPopup.qml tints an error red).
  BaseDelegate {
      id: delegateRoot
  
