@@ -308,8 +308,8 @@ refreshed.
     width (445 px at scale 1), so lines keep their length. More padding. Content (a screenshot, a long
     body) sits below a cut 16 px under the text, 16 px further down. On the light glass the part below
     the cut is frosted less: the popup draws the style's glass itself, at 90% above the cut (as every
-    popup on the light glass) and 65% of that below (KWin's blur is the same). On the dark glass, where
-    that left the parts too alike, they get a white haze instead, 8% above the cut and 2.8% below it
+    popup on the light glass) and 55% of that below (KWin's blur is the same). On the dark glass, where
+    that left the parts too alike, they get a white haze instead, 8% above the cut and 1.8% below it
     (8% over the whole popup when it has no cut). A very light shadow falls from the cut (black at 2% on the light glass,
     5% on the dark, easing out over 10 px). Controls (buttons, a reply field, a transfer's progress) sit on a shelf
     set off from what's above them: under the text, below a cut on the glass frosted less; after

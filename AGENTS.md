@@ -673,7 +673,8 @@ change different files), and each repo's check applies the other's installed pat
   at that opacity; KWin's blur is the same). Then: "tone down the frosting across the board slightly":
   the haze a fifth less (`addedFrost` 0.08, `cutFrost` 0.028), and every popup's glass on the light
   glass at `lightGlass` 0.9. KWin's frost under all the glass is the user's own `[Glass] frost` (15 on
-  the laptop, the most; Liquid Glass Tuning), left as it is.
+  the laptop, the most; Liquid Glass Tuning), left as it is. Then "slightly lighter on the body
+  frosting": `cutFrost` 0.018, `shelfFrost` 0.55.
   An error is critical urgency, or a transfer stopped with a `jobError` (jobs are always normal
   urgency, and a cancelled one closes without a popup: `JobPrivate::finish`). It gets the colour
   scheme's `negativeTextColor` over the whole glass, 0.4 on dark glass and 0.3 on light (over the
