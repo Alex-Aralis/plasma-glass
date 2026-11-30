@@ -291,9 +291,6 @@ refreshed.
     `FloatingScreen` (the monitor it was dragged to, e.g. `DP-4`; it opens there while that monitor is
     connected, otherwise on the active one like stock). No "Ctrl+F"
     tooltip on the search field
-  - KRunner's history suggestion (the faded rest of an earlier search after what you typed): Enter takes
-    it, as Tab or Right would, and runs that search's first result, instead of the first result for the
-    letters typed so far (Shift+Enter still acts on the highlighted result)
   - the panel (plasmashell): docked, it casts no shadow, as if it were part of the screen's edge; floating,
     it keeps its shadow (it goes as the panel touches the edge and comes back as it leaves)
   - notification popups: no header row. A 48 px icon on the left: the notification's own icon or picture

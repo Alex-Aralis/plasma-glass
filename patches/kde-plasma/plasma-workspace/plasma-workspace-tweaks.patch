@@ -1357,24 +1357,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/qml/RunCommand.qml b/kr
              }
  
              function focusCurrentListView() {
-@@ -251,6 +414,16 @@
-                 if (!root.query) {
-                     root.runnerWindow.visible = false
-                 } else {
-+                    // Enter takes the history suggestion shown after the text, as Tab would, and runs that
-+                    // query's first result once it arrives (the query change makes runCurrentIndex wait for
-+                    // it), not the first result for the letters typed so far. Shift+Enter still acts on the
-+                    // highlighted result.
-+                    if (root.runnerWindow.historyBehavior === RunnerWindow.CompletionSuggestion
-+                        && !(event.modifiers & Qt.ShiftModifier)
-+                        && fadedTextCompletion.text && queryField.text !== fadedTextCompletion.text) {
-+                        queryField.text = fadedTextCompletion.text
-+                        fadedTextCompletion.text = ""
-+                    }
-                     results.runCurrentIndex(event)
-                 }
-             }
-@@ -301,6 +474,7 @@
+@@ -301,6 +464,7 @@
              }
          }
          PlasmaComponents3.ToolButton {
@@ -1382,7 +1365,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/qml/RunCommand.qml b/kr
              checkable: true
              checked: root.runnerWindow.pinned
              onToggled: root.runnerWindow.pinned = checked
-@@ -313,20 +487,121 @@
+@@ -313,20 +477,121 @@
          }
      }
  
@@ -1509,7 +1492,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/qml/RunCommand.qml b/kr
  
              Keys.onEscapePressed: {
                  root.runnerWindow.visible = false
-@@ -347,9 +622,18 @@
+@@ -347,9 +612,18 @@
      }
  
      PlasmaComponents3.ScrollView {
@@ -1529,7 +1512,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/qml/RunCommand.qml b/kr
          // This replaces the ColumnLayout spacing
          Layout.topMargin: Kirigami.Units.smallSpacing
          visible: root.query.length === 0 && listView.count > 0
-@@ -358,6 +642,8 @@
+@@ -358,6 +632,8 @@
  
          ListView {
              id: listView // needs this id so the delegate can access it
