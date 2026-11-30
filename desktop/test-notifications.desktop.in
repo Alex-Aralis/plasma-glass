@@ -7,11 +7,15 @@ Icon=preferences-desktop-notification
 Exec=@BIN@ all
 Categories=Settings;DesktopSettings;
 Keywords=notification;test;popup;glass;
-Actions=basic;long;image;critical;
+Actions=basic;buttons;long;image;critical;
 
 [Desktop Action basic]
 Name=Normal notification
 Exec=@BIN@ basic
+
+[Desktop Action buttons]
+Name=Notification with buttons
+Exec=@BIN@ buttons
 
 [Desktop Action long]
 Name=Long notification (scrolls)

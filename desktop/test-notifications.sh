@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sends sample notifications to check the popup style (Liquid Glass, padding, cursor, scrolling).
-#   plasma-glass-test-notifications [all|basic|long|image|critical]
+#   plasma-glass-test-notifications [all|basic|buttons|long|image|critical]
 send() { notify-send --app-name="plasma-glass" "$@" >/dev/null 2>&1 & }  # --action makes notify-send wait
 
 IMAGE=$(ls -S /usr/share/wallpapers/Next/contents/images*/*.png 2>/dev/null | tail -1)
@@ -8,6 +8,20 @@ IMAGE=$(ls -S /usr/share/wallpapers/Next/contents/images*/*.png 2>/dev/null | ta
 basic() {
     send --icon=preferences-desktop-theme --action=default=Open \
         "Liquid Glass" "A normal notification. It has a click action, so the pointer turns into a hand."
+}
+buttons() {
+    # notify-send prints the name of the button clicked (nothing when the popup closes another way),
+    # and a second notification says which one it was
+    (
+        name=$(notify-send --app-name="plasma-glass" --icon=mail-unread \
+            --action=reply=Reply --action=read="Mark as Read" --action=later="Remind Me Later" \
+            "With buttons" "Three buttons under the text. Click one and the next notification says which.")
+        case "$name" in
+            reply) label="Reply" ;; read) label="Mark as Read" ;; later) label="Remind Me Later" ;; *) exit 0 ;;
+        esac
+        notify-send --app-name="plasma-glass" --icon=dialog-information --expire-time=4000 \
+            "Button clicked" "You clicked \"$label\"."
+    ) >/dev/null 2>&1 &
 }
 long() {
     send --icon=document-edit "A longer notification" \
@@ -23,7 +37,7 @@ critical() {
 }
 
 case "${1:-all}" in
-    all) basic; sleep 0.7; long; sleep 0.7; image; sleep 0.7; critical ;;
-    basic|long|image|critical) "$1" ;;
-    *) echo "usage: $0 [all|basic|long|image|critical]" >&2; exit 2 ;;
+    all) basic; sleep 0.7; buttons; sleep 0.7; long; sleep 0.7; image; sleep 0.7; critical ;;
+    basic|buttons|long|image|critical) "$1" ;;
+    *) echo "usage: $0 [all|basic|buttons|long|image|critical]" >&2; exit 2 ;;
 esac

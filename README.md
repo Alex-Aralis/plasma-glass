@@ -163,8 +163,8 @@ Breeze. There are two dark ones: the one you last picked (with `plasma-glass-mod
 a shortcut in System Settings > Keyboard > Shortcuts to toggle with a key.
 
 To look at notification popups, open **Test Notifications** from KRunner or the start menu, or pin
-it to the panel. It sends a clickable one, a long one that scrolls, one with an image and a critical
-one. Right-click it to send a single kind, or run `plasma-glass-test-notifications [kind]`.
+it to the panel. It sends a clickable one, one with buttons, a long one that scrolls, one with an image
+and a critical one. Right-click it to send a single kind, or run `plasma-glass-test-notifications [kind]`.
 
 ## Tweaking the style
 

@@ -31,7 +31,7 @@ change different files), and each repo's check applies the other's installed pat
 | `tools/screenprobe/screen.sh` | probes on the real screens (small, never focused, ask first): `fps` measures Qt Quick frame rate and animation speed per screen, `glass` shows the style's glass over a grey square (screenshot or by eye) |
 | `tools/preview/` | screenshots on a virtual KWin display: `krunner.sh` (`SWITCH`: across a global theme switch), `settings.sh` (System Settings on a page with arguments), `dialog.sh`, `popup.sh` (a real plasmashell tray popup), `panel.sh` (your panel, floating or docked, screenshot or video), `elements.sh`; `unfold.sh` measures KRunner's resize animation frame by frame (`frames.py`), `frametimes.sh` its dropped frames (`frametimes.py`, from KWin's frame log); `record.sh` records KRunner into a video (demos); `fakeinput.c` for pointer input |
 | `tools/liquid/` | the liquid off screen: `liquid.sh` runs a numpy model of `fluid.frag`'s ripples with the user's tuning (`drag` speeds, `click`, `check`: pass/fail for the press keeping up, its trench, a plain click's rings); `record.sh DIR` logs drags across Kickoff in the preview (`KWIN_LIQUID_GLASS_CLICK_LOG`: every step, the real liquid read back each frame) and `liquid.sh compare DIR` holds the model against it. Keep `liquid.py` in step with `fluid.frag` and `runLiquid` |
-| `desktop/test-notifications.sh` | sample popups (clickable, long and scrolling, image, critical); installed as `plasma-glass-test-notifications` with a "Test Notifications" launcher |
+| `desktop/test-notifications.sh` | sample popups (clickable, buttons, long and scrolling, image, critical); installed as `plasma-glass-test-notifications` with a "Test Notifications" launcher |
 
 ## Dev loops
 
