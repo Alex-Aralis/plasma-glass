@@ -207,7 +207,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
          // Activate default action when dragging a file over the notification.
          DropArea {
              id: activateDefaultActionDropArea
-@@ -118,13 +283,43 @@
+@@ -118,17 +283,55 @@
              onTriggered: notificationItem.modelInterface.defaultActionInvoked()
          }
  
@@ -254,7 +254,19 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
              hoverEnabled: true
              draggable: notificationItem.modelInterface.notificationType != NotificationManager.Notifications.JobType
              onDismissRequested: NotificationsApplet.Globals.popupNotificationsModel.close(NotificationsApplet.Globals.popupNotificationsModel.index(notificationItem.modelInterface.index, 0))
-@@ -165,7 +360,8 @@
+ 
++            // The action group's buttons (ActionContainer.qml) reach out over the rim to the glass's edges.
++            // Qt 6.12 skips this delegate for a point outside it when it believes all its children are
++            // inside, and here it believes so wrongly (its last child, the body's scroll bar, decides), so
++            // the rim's part of the buttons took no clicks. This margin puts the rim inside its bounds.
++            HoverHandler {
++                margin: Math.max(notificationPopup.leftPadding, notificationPopup.rightPadding, notificationPopup.bottomPadding)
++            }
++
+             TapHandler {
+                 id: tapHandler
+                 acceptedButtons: {
+@@ -165,7 +368,8 @@
                      if (interval <= 0) {
                          return false;
                      }
@@ -264,7 +276,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
                          return false;
                      }
                      if (notificationItem.modelInterface.replying
-@@ -201,10 +397,11 @@
+@@ -201,10 +405,11 @@
                      maximumLineCount: 8
                      bodyCursorShape: modelInterface.hasDefaultAction ? Qt.PointingHandCursor : 0
  
@@ -280,7 +292,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
  
                      // When notification is updated, restart hide timer
                      onTimeChanged: {
-@@ -216,11 +413,8 @@
+@@ -216,11 +421,8 @@
  
                      closable: true
  
@@ -297,17 +309,234 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/Notificat
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/components/ActionContainer.qml b/applets/notifications/components/ActionContainer.qml
 --- a/applets/notifications/components/ActionContainer.qml
 +++ b/applets/notifications/components/ActionContainer.qml
-@@ -127,6 +127,10 @@
+@@ -8,6 +8,7 @@
  
-                     actionContainer.modelInterface.actionInvoked(actionName);
-                 }
+ import QtQuick
+ import QtQuick.Layouts
++import QtQuick.Templates as T
+ 
+ import org.kde.plasma.components as PlasmaComponents3
+ import org.kde.kirigami as Kirigami
+@@ -65,67 +66,172 @@
+         return actionRow;
+     }
+ 
+-    RowLayout {
++    // the actions: the history's "default" first, then an inline reply, then the server's in its order
++    readonly property var buttons: {
++        const buttons = [];
++        const actionNames = (actionContainer.modelInterface.actionNames || []);
++        const actionLabels = (actionContainer.modelInterface.actionLabels || []);
 +
-+                HoverHandler {
-+                    cursorShape: Qt.PointingHandCursor
-+                }
++        for (let i = 0; i < actionNames.length; ++i) {
++            buttons.push({
++                actionName: actionNames[i],
++                label: actionLabels[i]
++            });
++        }
++
++        if (actionContainer.modelInterface.hasReplyAction) {
++            buttons.unshift({
++                actionName: "inline-reply",
++                label: actionContainer.modelInterface.replyActionLabel || i18nc("Reply to message", "Reply")
++            });
++        }
++
++        if (actionContainer.modelInterface.inHistory && actionContainer.modelInterface.addDefaultAction) {
++            buttons.unshift({
++                actionName: "default",
++                label: actionContainer.modelInterface.defaultActionLabel
++            });
++        }
++
++        return buttons;
++    }
++
++    // In a popup the actions are one group of buttons across the bottom of the glass: equal parts of its
++    // whole width, from the cut (or the edge of the shelf they sit on) down to the glass's bottom edge, a
++    // hairline between them, a part lit up under the pointer. In the history they stay buttons in a row.
++    readonly property bool grouped: !modelInterface.inHistory
++
++    function invoke(actionName: string): void {
++        if (actionName === "inline-reply") {
++            beginReply();
++            return;
++        }
++        modelInterface.actionInvoked(actionName);
++    }
++
++    Item {
+         id: actionRow
+         visible: actionContainer.currentItem === actionRow
+-        spacing: 0
++        implicitWidth: actionContainer.grouped ? group.implicitWidth : buttonRow.implicitWidth
++        implicitHeight: actionContainer.grouped ? group.implicitHeight : buttonRow.implicitHeight
+ 
+-        Item {
+-            Layout.fillWidth: true
+-            Layout.fillHeight: true
+-        }
++        RowLayout {
++            id: buttonRow
++            anchors.fill: parent
++            visible: !actionContainer.grouped
++            spacing: 0
+ 
+-        Repeater {
+-            id: actionRepeater
++            Item {
++                Layout.fillWidth: true
++                Layout.fillHeight: true
++            }
+ 
+-            model: {
+-                const buttons = [];
+-                const actionNames = (actionContainer.modelInterface.actionNames || []);
+-                const actionLabels = (actionContainer.modelInterface.actionLabels || []);
+-
+-                for (let i = 0; i < actionNames.length; ++i) {
+-                    buttons.push({
+-                        actionName: actionNames[i],
+-                        label: actionLabels[i]
+-                    });
+-                }
++            Repeater {
++                model: actionContainer.grouped ? [] : actionContainer.buttons
+ 
+-                if (actionContainer.modelInterface.hasReplyAction) {
+-                    buttons.unshift({
+-                        actionName: "inline-reply",
+-                        label: actionContainer.modelInterface.replyActionLabel || i18nc("Reply to message", "Reply")
+-                    });
+-                }
++                PlasmaComponents3.ToolButton {
++                    required property int index
++                    required property string label
++                    required property string actionName
++                    Layout.fillWidth: true
++                    Layout.maximumWidth: implicitWidth
++                    Layout.leftMargin: index > 0 ? Kirigami.Units.smallSpacing : 0
++
++                    flat: false
++                    // why does it spit "cannot assign undefined to string" when a notification becomes expired?
++                    text: label || ""
++
++                    onClicked: actionContainer.invoke(actionName)
+ 
+-                if (actionContainer.modelInterface.inHistory && actionContainer.modelInterface.addDefaultAction) {
+-                    buttons.unshift({
+-                        actionName: "default",
+-                        label: actionContainer.modelInterface.defaultActionLabel
+-                    });
++                    HoverHandler {
++                        cursorShape: Qt.PointingHandCursor
++                    }
+                 }
++            }
++        }
+ 
+-                return buttons;
++        Item {
++            id: group
++            anchors.fill: parent
++            visible: actionContainer.grouped
++
++            readonly property int count: actionContainer.grouped ? actionContainer.buttons.length : 0
++            // the glass around the row: its sides, and the cut and the bottom edge, which are as far above and
++            // below the row (DelegatePopup.qml's shelfInset)
++            readonly property int leftEdge: actionContainer.modelInterface.popupLeftPadding
++            readonly property int rightEdge: actionContainer.modelInterface.popupRightPadding
++            readonly property int inset: actionContainer.modelInterface.popupBottomPadding
++            readonly property real glassWidth: width + leftEdge + rightEdge
++            readonly property int glassRadius: 26 // generate.py's R: the glass's corners
++            // each part wide enough for the longest label (the popup widens for it, as far as it can)
++            readonly property real widestLabel: Math.max(0, ...actionContainer.buttons.map(button => labelMetrics.advanceWidth(button.label || "")))
++
++            implicitWidth: Math.max(0, count * (widestLabel + Kirigami.Units.gridUnit * 2) - leftEdge - rightEdge)
++            implicitHeight: Math.ceil(labelMetrics.height)
++
++            FontMetrics {
++                id: labelMetrics
++                font: Kirigami.Theme.defaultFont
+             }
+ 
+-            PlasmaComponents3.ToolButton {
+-                required property int index
+-                required property string label
+-                required property string actionName
+-                Layout.fillWidth: true
+-                Layout.maximumWidth: implicitWidth
+-                Layout.leftMargin: index > 0 ? Kirigami.Units.smallSpacing : 0
++            Repeater {
++                model: group.count > 0 ? actionContainer.buttons : []
++
++                T.AbstractButton {
++                    id: part
++                    required property int index
++                    required property string label
++                    required property string actionName
++                    readonly property bool first: index === 0
++                    readonly property bool last: index === group.count - 1
++                    // on whole pixels, so the hairlines stay sharp
++                    readonly property int startX: Math.round(-group.leftEdge + index * group.glassWidth / group.count)
++                    readonly property int endX: Math.round(-group.leftEdge + (index + 1) * group.glassWidth / group.count)
++
++                    x: startX
++                    y: -group.inset
++                    width: endX - startX
++                    height: group.height + group.inset * 2
++                    leftPadding: Kirigami.Units.smallSpacing
++                    rightPadding: Kirigami.Units.smallSpacing
++                    hoverEnabled: true
++                    text: label || ""
++
++                    onClicked: actionContainer.invoke(actionName)
++
++                    background: Rectangle {
++                        color: Kirigami.Theme.textColor
++                        opacity: part.down ? 0.14 : part.hovered ? 0.07 : 0
++                        // the outer parts end in the glass's bottom corners
++                        bottomLeftRadius: part.first ? group.glassRadius : 0
++                        bottomRightRadius: part.last ? group.glassRadius : 0
++
++                        Behavior on opacity {
++                            NumberAnimation {
++                                duration: Kirigami.Units.shortDuration
++                            }
++                        }
++                    }
+ 
+-                flat: false
+-                // why does it spit "cannot assign undefined to string" when a notification becomes expired?
+-                text: label || ""
+-
+-                onClicked: {
+-                    if (actionName === "inline-reply") {
+-                        actionContainer.beginReply();
+-                        return;
++                    contentItem: PlasmaComponents3.Label {
++                        text: part.text
++                        horizontalAlignment: Text.AlignHCenter
++                        verticalAlignment: Text.AlignVCenter
++                        elide: Text.ElideRight
+                     }
+ 
+-                    actionContainer.modelInterface.actionInvoked(actionName);
++                    // the hairline before it, from the cut to the glass's bottom edge
++                    Rectangle {
++                        visible: !part.first
++                        width: 1
++                        height: parent.height
++                        color: Kirigami.Theme.textColor
++                        opacity: 0.15
++                    }
++
++                    HoverHandler {
++                        cursorShape: Qt.PointingHandCursor
++                    }
+                 }
              }
          }
-     }
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/components/Body.qml b/applets/notifications/components/Body.qml
 --- a/applets/notifications/components/Body.qml
 +++ b/applets/notifications/components/Body.qml

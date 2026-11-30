@@ -687,6 +687,25 @@ change different files), and each repo's check applies the other's installed pat
   `plasma/applets/org.kde.plasma.notifications.so`: plasmashell takes the first applet of an id it
   finds, so the installed one stays untouched. The notify preview copies the user's desktop layout,
   wallpaper included, so `WALLPAPER` doesn't change it.
+- **A popup's buttons are one group across the glass** (2026-11-30, the user, on the "With buttons" test
+  notification, with two lines drawn down from the cut: "change the buttons into a button group
+  partitioned like this"). `ActionContainer.qml`: in a popup (not the history, which keeps stock buttons)
+  the parts split the glass's whole width equally (`popupLeftPadding`/`popupRightPadding` out to its
+  edges), from the cut or the shelf's edge to the glass's bottom edge (`popupBottomPadding` above and
+  below the row, DelegatePopup's `shelfInset`), a 1 px hairline of the text colour at 0.15 between them,
+  the hovered part lit with the text colour at 0.07 (0.14 pressed), the outer ones rounded into the
+  glass's corners (radius 26). The row asks for each part to fit the longest label, so the popup widens
+  rather than eliding ("Mark as Read" was cut off as a stock button). **Qt 6.12 prunes hit-testing by a
+  cached "all children inside" flag** (`QQuickItemPrivate::effectivelyClipsEventHandlingChildren`):
+  for a point outside an item it skips the whole subtree when the flag says so, and the flag is wrong
+  when a later child that is inside overwrites an earlier one's "goes outside" (DraggableDelegate's
+  last child, the body's scroll bar, did), and it isn't recomputed when a child grows. So the parts
+  painted to the edges but took no clicks on the rim (the rim's MouseArea got them). A pointer handler's
+  `margin` widens the item's event bounds, which skips the check: DraggableDelegate has a HoverHandler
+  with the frame's margin. `QT_LOGGING_RULES="qt.quick.pointer.localization.debug=true;qt.quick.effectiveclip.debug=true"`
+  shows the pruning ("skipping because ... is outside rectangular bounds of"). Checked in the preview at
+  `SCALE=1` with fakeinput (at 1.1 its coordinates didn't land where the screenshot's pixels said):
+  clicks 4 px from the glass's edge and in the bottom-left corner ran the right action.
 - **QQuickWindow sees every press as accepted after delivery**, even on empty space. Handle input
   in QML, as the KRunner drag area does (a MouseArea under the content).
 - **KRunner's results model ends every refresh with `layoutChanged`**, which makes ListView recreate

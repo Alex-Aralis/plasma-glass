@@ -39,7 +39,8 @@ notification cruft trimmed.
   (panning along when it's too long). Notification popups lead with the notification's own icon or
   picture, big, with the title and body in larger text beside it and the app's small icon and name
   across from the title. Their text sits on frosted glass;
-  a screenshot or buttons below it sit on slightly clearer glass. An error's glass is tinted red and frosted less. They
+  a screenshot or buttons below it sit on slightly clearer glass, the buttons as one group split
+  into equal parts across the glass. An error's glass is tinted red and frosted less. They
   lose their settings and close buttons and the countdown bar, and show a pointer when clicking them
   opens something.
 
@@ -315,6 +316,10 @@ refreshed.
     set off from what's above them: under the text, below a cut on the glass frosted less; after
     content, on a frosted shelf at the bottom. Its edge is 12 px below what's above, and as far above
     the controls (20 px) as the glass's bottom edge is below them, so they sit in its middle.
+    A notification's buttons are one group across that shelf: equal parts of the glass's whole width,
+    from the shelf's edge down to the glass's bottom edge, with a hairline between them (the text
+    colour at 15%) and the part under the pointer lit (7%; 14% pressed), each part wide enough for the
+    longest label. The history keeps them as buttons in a row
     A screenshot shows as a rounded picture, 160 px tall, under the text (stock's blurred band slid up
     over the second line). No settings or close buttons (the history keeps them), no countdown bar,
     no coloured stripe on critical ones: an error (a critical notification, or a transfer that failed)
