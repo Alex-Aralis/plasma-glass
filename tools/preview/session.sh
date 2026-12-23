@@ -220,14 +220,14 @@ JS
         sleep 6  # panel, tray and the popups plasmashell preloads
         spectacle -b -n -f -o "$WORK/shots/bg.png" >/dev/null 2>&1
         if [ "$1" = notify ] && [ -n "${SECONDS_CAPTURED:-}" ]; then
-            # recorded: three come one after the other, then the first goes and the others move down
+            # recorded: three come one after the other (APART seconds; 0: all at once), then the first goes and the others move down
             # (with frames.py's 24 px around it, to the screen's corner: glass that reaches out of it is drawn unblurred)
             area=$(awk "BEGIN{printf \"POPUPS {\\\"x\\\": %d, \\\"y\\\": %d, \\\"width\\\": 481, \\\"height\\\": 617}\", $WIDTH / $SCALE - 504, $HEIGHT / $SCALE - 640}")
             "$TOOL_PYTHON" -I "$HERE/frames.py" record "$WORK/record.mkv" "$SECONDS_CAPTURED" "$area" >"$WORK/grab.log" 2>&1 &
             REC=$!
             sleep 1; first=$(notify-send -p --app-name=plasma-glass --icon=mail-unread "First" "It goes away again after the others have come.")
-            sleep 1.5; notify-send --app-name=plasma-glass --icon=document-edit "Second" "It comes up out of the first one, and lets go of it."
-            sleep 1.5; notify-send --app-name=plasma-glass --icon=dialog-information "Third" "And this one out of the second."
+            sleep "${APART:-1.5}"; notify-send --app-name=plasma-glass --icon=document-edit "Second" "It comes up out of the first one, and lets go of it."
+            sleep "${APART:-1.5}"; notify-send --app-name=plasma-glass --icon=dialog-information "Third" "And this one out of the second."
             sleep 1.5; qdbus6 org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification "$first"
             wait $REC
         elif [ "$1" = notify ]; then  # the sample notifications from desktop/test-notifications.sh

@@ -1290,6 +1290,20 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/delegates
      }
  }
 -
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/global/Globals.qml b/applets/notifications/global/Globals.qml
+--- a/applets/notifications/global/Globals.qml
++++ b/applets/notifications/global/Globals.qml
+@@ -185,8 +185,8 @@
+     property int popupWidth: (popupLocation & Qt.AlignHCenter) && !Kirigami.Settings.isMobile ? Kirigami.Units.gridUnit * 22 : Kirigami.Units.gridUnit * 18
+     property int popupEdgeDistance: Kirigami.Units.gridUnit * 2
+     // Reduce spacing between popups when centered so the stack doesn't intrude into the
+-    // view as much
+-    property int popupSpacing: (popupLocation & Qt.AlignHCenter) && !Kirigami.Settings.isMobile ? Kirigami.Units.smallSpacing : Kirigami.Units.gridUnit
++    // view as much. Far enough apart that glass which wobbles as it comes to rest doesn't touch the next.
++    property int popupSpacing: Kirigami.Units.gridUnit * ((popupLocation & Qt.AlignHCenter) && !Kirigami.Settings.isMobile ? 1 : 1.5)
+ 
+     // How much vertical screen real estate the notification popups may consume
+     readonly property real popupMaximumScreenFill: 0.8
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/CMakeLists.txt b/krunner/CMakeLists.txt
 --- a/krunner/CMakeLists.txt
 +++ b/krunner/CMakeLists.txt

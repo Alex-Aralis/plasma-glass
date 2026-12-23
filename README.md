@@ -267,7 +267,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | `[DarkFrost]` | the same keys as `[Light]` | the same, but `saturation` 1 | Liquid Glass Dark Frost's glass |
 | `[Shape]` | `soft` | 1 | how soft the glass's corners are: 0 plain quarter circles, 1 they start to turn much earlier (0-1) |
 | | `stretch` | 1 | how far the edges trail as the glass moves, and wobble as it stops (0-1.5; 0: stiff) |
-| | `merge` | 1 | how strongly notification popups run together with their neighbours as they come and move (0-1) |
+| | `merge` | 0 | how strongly notification popups run together with their neighbours as they come and move (0-1; 0: they keep clear of each other) |
 | | `arrive` | split | how notifications, KRunner, the launcher and the tray's popups come and go: `split`: a drop bulges out of the panel or the screen's side, joined to it by a neck that pinches off, and goes back into it; `bubble`: they swell up in place and sink back; `slide`: KWin slides them in from the screen's edge |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
@@ -317,7 +317,8 @@ refreshed.
     from the cut down to the glass's bottom edge (or a shelf of buttons). Its scroll bar is in the
     glass's right margin, so the text keeps the same margin on both sides, and it shows only while the
     text scrolls (and for a moment after), or while the pointer is on it. Popups are 1.25x Plasma's
-    width (445 px at scale 1), so lines keep their length. More padding. Content (a screenshot, a long
+    width (445 px at scale 1), so lines keep their length, and half as far apart again (27 px), so they
+    don't touch as they wobble. More padding. Content (a screenshot, a long
     body) sits below a cut 16 px under the text, 16 px further down. On the light glass the part below
     the cut is frosted less: the popup draws the style's glass itself, at 90% above the cut (as every
     popup on the light glass) and 55% of that below (KWin's blur is the same). On the dark glass, where

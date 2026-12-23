@@ -166,6 +166,7 @@ struct LiquidGlassBubble
     bool bubbles = false; // it's a window that comes and goes like this
 
     bool splits = false; // off what's on that side of it:
+    bool stacked = false; // there may be others next to it along that side
     int side = 3; // 0 left, 1 top, 2 right, 3 bottom
     EffectWindow *source = nullptr; // a panel (none: the screen's edge)
     double gap = 0; // logical px from the frame to that
@@ -532,7 +533,7 @@ private:
     {
         double soft = 1; // how soft its corners are (0: the style's quarter circles)
         double stretch = 1; // how far its edges trail when it moves (0: not at all)
-        double merge = 1; // how strongly popups close together join as they come and go (0: not at all)
+        double merge = 0; // how strongly popups close together join as they come and go (0: not at all)
         bool operator==(const Shape &) const = default;
     };
     Shape m_shape;

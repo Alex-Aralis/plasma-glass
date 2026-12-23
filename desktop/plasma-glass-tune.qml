@@ -216,9 +216,9 @@ Kirigami.ApplicationWindow {
             Hint { text: "How far the glass's edges trail behind as it moves, and wobble as it stops. At 0% it stays stiff." }
             Tuner {
                 Kirigami.FormData.label: "Popups join:"
-                key: "Shape/merge"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
+                key: "Shape/merge"; fallback: 0; from: 0; to: 1; stepSize: 0.05; percent: true
             }
-            Hint { text: "Notifications next to each other run together as they come and move, and let go of each other as they settle. Run plasma-glass-test-notifications to see it." }
+            Hint { text: "Above 0%, notifications next to each other run together as they come and move, and let go of each other as they settle. At 0% they keep clear of each other. Run plasma-glass-test-notifications to see it." }
             QQC2.ComboBox {
                 id: arrive
                 Kirigami.FormData.label: "Coming and going:"

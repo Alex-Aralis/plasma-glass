@@ -491,8 +491,13 @@ change different files), and each repo's check applies the other's installed pat
     speed, including where another effect slides it (KWin slides notifications in: `shift`). While the glass
     changes size they're held to it (`held`): KRunner's results reach its very edge as they unfold and were
     smeared past it. Docks and tooltips keep still.
-  - Popups within 36 px join: a smooth minimum of the two outlines, as strong as a Gaussian across the neck, so it
-    thins to its middle and snaps. Each window draws the half nearer to it (`isMine()`), and neither its glass nor
+  - **Popups next to each other keep apart** (the user, 2026-12-23: "when multiple notifications appear at the same time,
+    they touch while wobbling", "spread out the notifications a bit"): joining is off unless `[Shape] merge` is set, an
+    edge facing another popup comes out no further than 3 px (`s_skinClear`) short of halfway to it (`room` in
+    `blur()`), and Plasma puts them 1.5 grid units apart instead of 1 (`popupSpacing`, `Globals.qml` in the
+    plasma-workspace patch). `APART=0 SECONDS_CAPTURED=4 tools/preview/popup.sh OUT.png notify` records three at once.
+  - With `merge`, popups within 44 px (`s_neckReach`) join: a smooth minimum of the two outlines, as strong as a
+    Gaussian across the neck, so it thins to its middle and snaps. Each window draws the half nearer to it (`isMine()`), and neither its glass nor
     its shadow over the other's. The one beneath is drawn first, so it has to guess where the other is this frame
     (`shiftAt()`). Both take the background past their frames for that (`s_shapeMargin`), but only while it moves
     and all of it is repainted: at rest KWin repaints a background effect only as far as its window's frame, and
@@ -519,9 +524,13 @@ change different files), and each repo's check applies the other's installed pat
     `s_splitPinch` and `s_splitSettleAt` move together with `s_splitGrow`.
   - **It stands on its source with all its width till then** (the user drew both, the same day: "have the neck move in
     like this instead of starting small", "keep the emerging element fully connect until later"): its sides run
-    straight down and flare out into a foot (`s_splitFoot`, less for a small drop), and only from `s_splitPinch` on do
-    the neck's sides close in, from there to the point it pinches off at (`closed()`). For that the corners it stands
+    straight down and flare out into a foot, and only from `s_splitPinch` on do the neck's sides close in, from there to the point it pinches off at (`closed()`). For that the corners it stands
     on are tight (`bubbleCorners()`), and get round as the neck's sides pass them.
+  - How big the foot is comes mostly from how strongly the two pull together there (`s_splitPull`), a little from how far
+    the neck's level part runs past the sides (`s_splitFoot`). The user had it made tighter the same day: about 47 px
+    from 76 for the launcher. The weaker the pull, the closer it has to stand: at a quarter of it (`stand` in `box()`)
+    the join is deep enough that no bright line shows across it. Notifications (`stacked`) get a smaller foot whatever
+    their size, or those of two neighbours meet at the screen's edge.
   - The neck pulls as much all over its middle (`level`) and falls off only over the last `s_splitSide`, so its sides
     keep their round shape as they move, however wide it is. `neckHere()` keeps the pull between the two near edges:
     through a thin drop (KRunner) it would dent the far one. A thin one also stays closer to its source while it

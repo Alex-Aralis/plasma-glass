@@ -4,6 +4,7 @@
 #   tools/preview/popup.sh OUT.png notify              the sample notifications (desktop/test-notifications.sh)
 #   SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify  also OUT.mkv: popups coming one after the other,
 #                                                      then the first one going
+#                                                      (APART=0: all at once; else seconds between them)
 #   PANEL=mine tools/preview/popup.sh OUT.png [APPLET]  your own panels and tray instead (any tray applet)
 # (see common.sh for STYLE, WALLPAPER, WIDTH, ...). plasmashell runs with a generated panel (a system
 # tray holding volume and clipboard; floating and thickness as your first panel) on a plain desktop, or

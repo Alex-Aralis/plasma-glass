@@ -146,8 +146,9 @@ static constexpr double s_rimLine = 0.9;
 static constexpr double s_rimGlow = 0.2;
 // The glass's own outline (shaders/outline.glsl, window.frag). How far an edge is drawn from where it belongs
 // at most (logical px), with [Shape] stretch 1; how fast an edge springs back and its middle does (1/s), and
-// how much of that is damped (1: no overshoot); how far in the edges start as a glass appears. Popups up to
-// this far apart join (the shadow, 40 px, is as far as a window may draw), for this long after one appears
+// how much of that is damped (1: no overshoot); how far in the edges start as a glass appears; how far
+// short of halfway to the popup next to it an edge stays. With [Shape] merge, popups up to
+// this far apart join (each draws half of it, and 40 px, its shadow, is as far as it may), for this long after one appears
 // or moves (s), and let go over this long (s); half the neck's width, of how wide they face each other.
 static constexpr double s_skinMost = 14;
 static constexpr double s_skinEdge = 21;
@@ -155,7 +156,8 @@ static constexpr double s_skinEdgeDamping = 0.42;
 static constexpr double s_skinMiddle = 15;
 static constexpr double s_skinMiddleDamping = 0.3;
 static constexpr double s_skinBorn = 11;
-static constexpr double s_neckReach = 36;
+static constexpr double s_skinClear = 3;
+static constexpr double s_neckReach = 44;
 static constexpr double s_neckHold = 0.12;
 static constexpr double s_neckRelease = 0.55;
 static constexpr double s_neckWidth = 0.3;
@@ -196,10 +198,17 @@ static constexpr double s_splitWidenAt = 0.02;
 static constexpr double s_splitSettleAt = 0.54;
 static constexpr double s_splitTime = 0.92;
 static constexpr double s_splitBack = 0.48;
-// how far past the drop's sides the foot it stands on flares out, at most; how round its corners there are where the
-// frame has none; how far off the screen its edge is taken to be, so that no light runs along it; and how far the
+// how far past the drop's sides the foot it stands on flares out, at most (of its width, and logical px), and from
+// how far apart it and its source pull together for that, likewise (popups that stack along the screen's side: less,
+// or their feet would meet); how round its corners there are where the frame has
+// none; how far off the screen its edge is taken to be, so that no light runs along it; and how far the
 // drop's front bulges out while it's small, at most
-static constexpr double s_splitFoot = 88;
+static constexpr double s_splitFoot = 56;
+static constexpr double s_splitFootOf = 0.13;
+static constexpr double s_splitPull = 80;
+static constexpr double s_splitPullOf = 0.6;
+static constexpr double s_splitStackedFoot = 4;
+static constexpr double s_splitStackedPull = 40;
 static constexpr double s_splitCorner = 12;
 static constexpr double s_splitEdge = 2;
 static constexpr double s_splitDome = 20;
@@ -350,9 +359,9 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
         const double on = this->on(t);
         const bool upright = side % 2;
         const double depth = upright ? frame.height() : frame.width(), width = upright ? frame.width() : frame.height();
-        // out of the source: from hidden in it, as far as it's drawn out, and from there to its place (one that's thin
-        // stays close to it while it stands on it, and is drawn out as the neck closes)
-        const double from = -2 * drop - 4, out = drawnOut(), stand = std::min(out, 0.3 * depth);
+        // out of the source: from hidden in it, as far as it's drawn out, and from there to its place (it
+        // stays close to it while it stands on it, or its foot couldn't hold it, and is drawn out as the neck closes)
+        const double from = -2 * drop - 4, out = drawnOut(), stand = std::min({out, 0.3 * depth, (stacked ? 0.2 : 0.25) * std::min(stacked ? s_splitStackedPull : s_splitPull, s_splitPullOf * width)});
         const double drawn = between(from, stand, springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt))
             + (out - stand) * springOpen(on - s_splitPinch, s_splitOut, s_splitTime - s_splitPinch);
         const double near = between(drawn, gap, springOpen(on - s_splitSettleAt, s_splitSettle, s_splitTime - s_splitSettleAt));
@@ -399,7 +408,8 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pul
     const double in = std::min(40.0, (high - low) / 2);
     const double to = std::clamp(from, low + in, high - in), closed = this->closed(t);
     // (it flares out where it stands on the source, the less the smaller the drop is)
-    const double flare = std::min(s_splitFoot, 0.3 * (high - low));
+    const double flare = std::min(stacked ? s_splitStackedFoot : s_splitFoot, s_splitFootOf * (high - low));
+    const double pull = std::min(stacked ? s_splitStackedPull : s_splitPull, s_splitPullOf * (high - low));
     const double left = low - flare + (to - low + flare) * closed, right = high + flare + (to - high - flare) * closed;
     // Halfway along they meet where they pull together from twice as far apart as they are. That's the same all
     // over the neck's level middle and falls off to its sides (outline.glsl), so this is as strong as it takes to
@@ -408,9 +418,9 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pul
     const double half = std::min((right - left) / 2, s_splitSide), level = (right - left) / 2 - half;
     const double fall = 1.6 * half + 12;
     const double between = std::clamp(apart[side] - pulled, 0.0, 64.0);
-    // (a thin drop's sides can't take a wide sweep up from its foot: no more than it has room for while it stands)
-    const double most = between + 0.9 * (upright ? drop.height() : drop.width()) + 300 * closed;
-    const double strength = std::min(most, std::max(2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half), flare * (1 - closed)))
+    // (while it stands, no more than its foot is to have, nor than a thin drop's sides have room for)
+    const double most = std::min(pull, between + 0.9 * (upright ? drop.height() : drop.width())) + 300 * closed;
+    const double strength = std::min(most, std::max(2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half), pull * (1 - closed)))
         * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + 0.09, on));
     return LiquidGlassNeck{strength, (left + right) / 2, level, fall, !upright};
 }
@@ -1234,6 +1244,7 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
         bubble.at = bubble.side % 2 ? QPointF(from, near) : QPointF(near, from);
     }
     bubble.splits = m_arrive == Arrive::Split;
+    bubble.stacked = isPopup(w);
     if (bubble.splits) {
         findSource(w, frame, bubble);
         effects->addRepaint(bubble.reach(frame));
@@ -2578,6 +2589,8 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         LiquidGlassNeck neck; // is LiquidGlassBubble::neck()
     };
     QList<NextGlass> nextTo;
+    // how far each of its edges may come out, for what's next to it (left, top, right, bottom; logical px)
+    QVector4D room(1000, 1000, 1000, 1000);
     if (liquidGlass && w->isDock() && m_windowPass.shader) {
         for (auto &[other, info] : m_windows) {
             if (nextTo.size() < 3 && info.bubble.source == w && info.bubble.splits && info.bubble.way != LiquidGlassBubble::Still && !info.corners.isNull()) {
@@ -2627,8 +2640,9 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             }
             nextTo.append(NextGlass{panel ? source->first : nullptr, panel ? &source->second : nullptr, from, 0, 0, false, 1, 1, neckOf(w, blurInfo)});
         }
-        if (isPopup(w) && m_shape.merge > 0 && !w->isDeleted()) {
-            // the popups next to it: while either has just come or moved, they're joined
+        if (isPopup(w) && !w->isDeleted() && (m_shape.merge > 0 || skin.live)) {
+            // the popups next to it: while either has just come or moved, they're joined, or else ([Shape] merge 0)
+            // keep clear of each other however they wobble
             for (auto &[other, info] : m_windows) {
                 if (nextTo.size() == (splitting ? 3 : 2)) {
                     break;
@@ -2642,6 +2656,11 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
                 const double apartY = std::max(next.top() - glass.bottom(), glass.top() - next.bottom());
                 const double gap = std::max(apartX, apartY), facing = -std::min(apartX, apartY);
                 if (gap < 0 || gap > s_neckReach || facing < 40) {
+                    continue;
+                }
+                if (m_shape.merge <= 0) {
+                    const int edge = apartX > apartY ? (next.left() >= glass.right() ? 2 : 0) : (next.top() >= glass.bottom() ? 3 : 1);
+                    room[edge] = std::min(room[edge], float(std::max(gap / 2 - s_skinClear, 0.5)));
                     continue;
                 }
                 // as far as both are there to be seen: they fade in as they come
@@ -2711,8 +2730,17 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         outline.own = {bubbling ? ownBox(glass, false) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
         if (shaped) {
             outline.soft = m_shape.soft;
-            outline.own.pull = blurInfo.skin.pull * scale;
-            outline.own.bulge = blurInfo.skin.bulge * scale;
+            QVector4D pull = blurInfo.skin.pull, bulge = blurInfo.skin.bulge;
+            for (int i = 0; i < 4; ++i) {
+                // (the nearer it gets to that the less it gives)
+                if (const float out = std::max(pull[i], pull[i] + bulge[i]); out > 0.1) {
+                    const float gives = room[i] * std::tanh(out / room[i]) / out;
+                    pull[i] *= gives;
+                    bulge[i] *= gives;
+                }
+            }
+            outline.own.pull = pull * scale;
+            outline.own.bulge = bulge * scale;
         }
         for (const NextGlass &n : std::as_const(nextTo)) {
             const int i = outline.nexts++;
