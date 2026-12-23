@@ -5,7 +5,8 @@
 // Its corners are softer than quarter circles: the edge starts to turn earlier and bends more and more towards
 // the corner's middle (|x|^n + |y|^n, n about 3.7), so light runs round them without a break. While the glass
 // moves its edges trail behind, their middles more than their ends, as a drop's skin does; and two popups close
-// together join through a neck.
+// together join through a neck. A window that splits off the panel, or off the screen's side, is joined to that by
+// one too, until it pinches off; that neck is the window's to draw, and the panel only ever draws its own outline.
 
 #include "sdf.glsl"
 
@@ -15,13 +16,17 @@ uniform float soft;        // how soft the corners are: 0 as the style draws the
 uniform vec4 pull;         // how far out each edge has been pulled: left, top, right, bottom
 uniform vec4 bulge;        // and how much further its middle has
 uniform int nexts;         // the glass next to it: how many, and theirs of the same
-uniform vec4 nextBox[2];
-uniform vec4 nextRadius[2];
-uniform vec4 nextPull[2];
-uniform vec4 nextBulge[2];
-uniform vec4 neck[2];      // from how far apart they pull together, along the middle of the neck; where that
+uniform vec4 nextBox[3];
+uniform vec4 nextRadius[3];
+uniform vec4 nextPull[3];
+uniform vec4 nextBulge[3];
+uniform vec4 neck[3];      // from how far apart they pull together, along the middle of the neck; where that
                            // is; half its width; and 1 if they're side by side (0: one above the other)
-uniform vec2 share;        // px to tell whose a pixel halfway between is
+uniform vec3 share;        // px to tell whose a pixel halfway between is
+uniform vec3 over;         // 1: this glass splits off that one; 2: that one splits off this; 0: neither. Below 0 if
+                           // what it splits off is to the left or above
+
+float fused = 0.0;         // how much of a neck there is here, to what it splits off (0..1): outline() works it out
 
 // px outside a box with soft corners
 float softBox(vec2 p, vec2 extents, vec4 radius)
@@ -61,6 +66,16 @@ float nextShape(int i, vec2 at)
     return glassShape(at, nextBox[i], nextRadius[i], nextPull[i], nextBulge[i]);
 }
 
+// How much of the neck to what a glass splits off there is at `at`, by how far past that one's near edge it is: it
+// joins there, not round the back
+float neckHere(int i, vec2 at)
+{
+    vec4 source = abs(over[i]) > 1.5 ? box : nextBox[i];
+    bool sideways = neck[i].w > 0.5;
+    float past = sign(over[i]) * ((sideways ? at.x : at.y) - (sideways ? source.x : source.y)) + (sideways ? source.z : source.w);
+    return 1.0 - smoothstep(0.0, 0.6 * (sideways ? source.z : source.w), past);
+}
+
 // px outside the glass, with what it's joined to
 float outline(vec2 at)
 {
@@ -68,10 +83,16 @@ float outline(vec2 at)
     for (int i = 0; i < nexts; ++i) {
         float across = ((neck[i].w > 0.5 ? at.y : at.x) - neck[i].y) / max(neck[i].z, 1.0);
         float k = neck[i].x * exp(-across * across);
+        if (over[i] != 0.0) {
+            k *= neckHere(i, at);
+        }
         if (k > 0.01) {
             float next = nextShape(i, at);
             float h = max(k - abs(f - next), 0.0) / k;
             f = min(f, next) - h * h * k * 0.25;
+            if (over[i] != 0.0) {
+                fused = max(fused, h);
+            }
         }
     }
     return f;
@@ -84,12 +105,22 @@ vec2 slope(float f, vec2 p)
     return dFdx(f) * dFdx(p) / max(dot(dFdx(p), dFdx(p)), 1e-6) + dFdy(f) * dFdy(p) / max(dot(dFdy(p), dFdy(p)), 1e-6);
 }
 
-// Each of two joined glasses draws what's nearer to it. Halfway they'd both be as near, so one gives way.
+// Each of two joined glasses draws what's nearer to it. Halfway they'd both be as near, so one gives way. But of a
+// glass and the one it splits off, that one draws what's inside its own outline, and the other all the rest. (After
+// outline().)
 bool isMine(vec2 at)
 {
     float f = nexts > 0 ? ownShape(at) : 0.0;
     for (int i = 0; i < nexts; ++i) {
-        if (f >= nextShape(i, at) + (i == 0 ? share.x : share.y)) {
+        if (abs(over[i]) > 1.5) {
+            if (f > 0.0 && fused > 0.02) {
+                return false;
+            }
+        } else if (over[i] != 0.0) {
+            if (nextShape(i, at) <= 0.0) {
+                return false;
+            }
+        } else if (f >= nextShape(i, at) + share[i]) {
             return false;
         }
     }

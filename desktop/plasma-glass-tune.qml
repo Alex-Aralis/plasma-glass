@@ -76,7 +76,7 @@ Kirigami.ApplicationWindow {
         side.set(0);
         stir.set(0);
         followPointer.set(false);
-        bubble.set(true);
+        arrive.set(0);
     }
 
     // one setting: a slider, its value, and a button back to its default
@@ -219,18 +219,19 @@ Kirigami.ApplicationWindow {
                 key: "Shape/merge"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
             }
             Hint { text: "Notifications next to each other run together as they come and move, and let go of each other as they settle. Run plasma-glass-test-notifications to see it." }
-            QQC2.Switch {
-                id: bubble
+            QQC2.ComboBox {
+                id: arrive
                 Kirigami.FormData.label: "Coming and going:"
-                text: "As a bubble"
-                Component.onCompleted: checked = String(store.value("Shape/bubble", "true")) === "true"
-                function set(on: bool): void {
-                    checked = on;
-                    window.put("Shape/bubble", on);
+                readonly property var keys: ["split", "bubble", "slide"]
+                model: ["Splitting off the edge", "As a bubble", "Sliding (KWin's own)"]
+                Component.onCompleted: currentIndex = Math.max(0, keys.indexOf(String(store.value("Shape/arrive", "split"))))
+                function set(index: int): void {
+                    currentIndex = index;
+                    window.put("Shape/arrive", keys[index]);
                 }
-                onToggled: set(checked)
+                onActivated: index => set(index)
             }
-            Hint { text: "Notifications, KRunner, the launcher and the tray's popups swell out of a drop of glass, and sink back into one as they close. Off, they slide in from the screen's edge (and KRunner grows a little), as KWin has it." }
+            Hint { text: "Notifications, KRunner, the launcher and the tray's popups. Splitting off: a drop bulges out of the panel or the screen's side, stays joined to it by a neck and pinches off, like a cell dividing; closing, it goes back in. As a bubble: it swells up where the window is. Sliding: in from the screen's edge (and KRunner grows a little)." }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true

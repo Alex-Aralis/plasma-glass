@@ -502,8 +502,30 @@ change different files), and each repo's check applies the other's installed pat
     single runs by more). Five outlines per pixel for the bevel's slope cost more than the shape did; the screen
     derivatives of one do.
   - `SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify` records popups coming, joining and going.
+- **Popups split off the panel or the screen's side** (2026-12-23, the user: "emerging from either the side of the
+  screen or taskbar and splitting off like mitosis"; `[Shape] arrive` = `split`, with `bubble` and `slide` kept as
+  choices). It's a `LiquidGlassBubble` with `splits` set: `box()` takes the drop out of its source and on to the frame,
+  `neck()` gives the join, both functions of time alone, so closing runs the same way back from wherever it was.
+  - `findSource()`: a panel's glass on the side the window comes in from (`sideOf()`), or else the screen's edge, as a
+    box beyond it. The outline has that as a neighbour with `over` 1, and the panel has the drop as one with `over` 2:
+    the window draws the whole neck, up to the panel's own outline, and the panel only opens its hairline there.
+    So the panel is drawn through `drawShaped()` meanwhile even where it's docked and has no corners.
+  - The neck: two shapes meet halfway once the smooth minimum's strength is twice their distance, so `neck()` works
+    out the strength from the width it's to have, and it breaks exactly where that reaches 0. It counts the skin's
+    stretch in (`pulled`), or it would break early or late.
+  - It draws outside the window, over to its source (`reach()`): repainted each frame from `postPaintScreen()`, and in
+    the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
+    that area isn't being painted (the first frame) it stays inside the frame.
+  - The window's text is kept out of the neck (`window.frag`: `in1`).
+  - **The preview's recordings don't show what the screen shows**: each frame is a KWin screenshot, which repaints
+    everything, while the screen only repaints what changed. Leftovers and clipping only show in the output's own
+    frames: a debug build that reads them back in `paintScreen()` (`renderTarget.framebuffer()`) with no recorder
+    running, the last one compared with a screenshot. Checked like that at 1920x1200 and scale 1.1.
+  - On a virtual screen of 1200x900 the second notification's window stays blank, with plain Breeze and KWin's own
+    blur too: not this effect's doing, and not so at 1920x1200.
 - **Popups come up as bubbles** (2026-12-23, the user: "Instead of having elements slide in from off screen have
-  them bubble up from out of the viewport"): `LiquidGlassBubble`, a drop at the window's middle (an applet's popup:
+  them bubble up from out of the viewport"; not what was meant, but "it looks decent. keep it as a toggle"):
+  `LiquidGlassBubble`, a drop at the window's middle (an applet's popup:
   at its panel's edge, where the pointer is) that opens to the frame, and back as it closes. Only the outline's box
   changes (`box()`); `window.frag`'s `bubbleAt()` fills it with the frame's tint and shows the contents as it opens.
   - Two KWin effects slide these windows, slidingpopups and slidingnotifications, and neither asks whether another
@@ -516,7 +538,7 @@ change different files), and each repo's check applies the other's installed pat
   - The glass beneath a rising one works out its box and opacity for the same frame, not the last one's: a frame off,
     the two halves of the neck don't meet.
   - `POPUP=kickoff POPUP_AT="1 2.6" tools/preview/panel.sh OUT.mp4` records the launcher,
-    `TOGGLE_AT="0.8 2.2" tools/preview/record.sh OUT.mp4 ""` KRunner.
+    `PAD=240 TOGGLE_AT="0.8 2.4" tools/preview/record.sh OUT.mp4 ""` KRunner, from the screen's edge.
 - **Liquid Glass Tuning showed the defaults, not the saved settings, whenever it opened** (until 2026-12-23):
   its bindings read `store.value()` before `Settings.location` was set. Every control reads its value in
   `Component.onCompleted` now.

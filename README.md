@@ -207,7 +207,7 @@ run faster where it's deeper), so waves don't set out or come back ruler-straigh
 
 "Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
-corners are, how far it stretches as it moves, how popups join, whether they come and go as bubbles), and a slider for each of the
+corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding), and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -268,7 +268,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | `[Shape]` | `soft` | 1 | how soft the glass's corners are: 0 plain quarter circles, 1 they start to turn much earlier (0-1) |
 | | `stretch` | 1 | how far the edges trail as the glass moves, and wobble as it stops (0-1.5; 0: stiff) |
 | | `merge` | 1 | how strongly notification popups run together with their neighbours as they come and move (0-1) |
-| | `bubble` | true | notifications, KRunner, the launcher and the tray's popups come up as a bubble and sink back into one (false: KWin slides them in from the screen's edge) |
+| | `arrive` | split | how notifications, KRunner, the launcher and the tray's popups come and go: `split`: a drop bulges out of the panel or the screen's side, joined to it by a neck that pinches off, and goes back into it; `bubble`: they swell up in place and sink back; `slide`: KWin slides them in from the screen's edge |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
 `packet`, `frontNoise`, `[Light] layer`) are ignored.

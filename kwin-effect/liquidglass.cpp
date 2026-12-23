@@ -35,6 +35,7 @@
 #include "scene/windowitem.h"
 #include "wayland/backgroundeffect_v1.h"
 #include "wayland/display.h"
+#include "wayland/slide.h"
 #include "wayland/surface.h"
 #include "wayland_server.h"
 #include "window.h"
@@ -174,6 +175,30 @@ static constexpr double s_bubbleSwell = 7;
 static constexpr double s_bubbleSink = 0.27;
 static constexpr double s_bubbleDraw = 0.86;
 static constexpr double s_bubbleContent = 0.88;
+// Splitting off (LiquidGlassBubble::splits): the drop's radius, at most (logical px); how far the source draws the
+// neck out before it's let go; how wide the neck is at first (half of it); from when to when it pinches (s); how
+// fast the drop moves out, grows away from the source and along it, and springs to its place once let go (1/s), and
+// when it sets off on each (s); all of it for this long (s); and how long it takes to go back (s)
+static constexpr double s_splitDrop = 15;
+static constexpr double s_splitReach = 48;
+static constexpr double s_splitNeck = 64;
+static constexpr double s_splitPinch = 0.1;
+static constexpr double s_splitSnap = 0.36;
+static constexpr double s_splitOut = 14;
+static constexpr double s_splitGrow = 12;
+static constexpr double s_splitWiden = 13;
+static constexpr double s_splitSettle = 17;
+static constexpr double s_splitOutAt = 0.03;
+static constexpr double s_splitGrowAt = 0.05;
+static constexpr double s_splitWidenAt = 0.02;
+static constexpr double s_splitSettleAt = 0.31;
+static constexpr double s_splitTime = 0.7;
+static constexpr double s_splitBack = 0.4;
+// how far past the frame's sides the neck's foot may spread; how far off the screen its edge is taken to be, so that
+// no light runs along it; and how far the drop's front bulges out while it's small, at most
+static constexpr double s_splitFoot = 48;
+static constexpr double s_splitEdge = 2;
+static constexpr double s_splitDome = 20;
 // how deep the style's hairline goes in from its frame's edge (logical px): that much follows the outline
 static constexpr double s_hairline = 2.5;
 
@@ -265,10 +290,32 @@ static double paced(double s)
     return s * effects->animationTimeFactor();
 }
 
+double LiquidGlassBubble::on(double t) const
+{
+    const double since = std::max(t - this->since, 0.0) / std::max(effects->animationTimeFactor(), 0.01);
+    switch (way) {
+    case Rising:
+        return std::min(since, s_splitTime);
+    case Sinking:
+        // the way it came, but it sets off at once
+        return turned * std::pow(1 - std::min(since / s_splitBack, 1.0), 1.5);
+    default:
+        return s_splitTime;
+    }
+}
+
 QSizeF LiquidGlassBubble::open(double t) const
 {
     const double pace = std::max(effects->animationTimeFactor(), 0.01);
     const double on = (t - since) / pace;
+    if (splits && way != Still) {
+        const double on = this->on(t);
+        // (with a way to go, it spreads out once it's off)
+        const double wait = s_splitWidenAt + 0.12 * smoothStep(60, 200, gap);
+        const double away = springOpen(on - s_splitGrowAt, s_splitGrow, s_splitTime - s_splitGrowAt);
+        const double along = springOpen(on - wait, s_splitWiden, s_splitTime - wait);
+        return side % 2 ? QSizeF(along, away) : QSizeF(away, along);
+    }
     switch (way) {
     case Rising:
         return QSizeF(springOpen(on - s_bubbleWait, s_bubbleWiden, s_bubbleTime - s_bubbleWait),
@@ -289,17 +336,78 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
         return frame;
     }
     const QSizeF open = this->open(t);
+    const auto between = [](double a, double b, double t) {
+        return a + (b - a) * t;
+    };
+    if (splits) {
+        const double on = this->on(t);
+        const bool upright = side % 2;
+        const double depth = upright ? frame.height() : frame.width(), width = upright ? frame.width() : frame.height();
+        // out of the source: from hidden in it, as far as it's drawn out, and from there to its place
+        const double from = -2 * drop - 4;
+        const double drawn = between(from, s_splitReach, springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt));
+        const double near = between(drawn, gap, springOpen(on - s_splitSettleAt, s_splitSettle, s_splitTime - s_splitSettleAt));
+        const double far = near + between(2 * drop, depth, upright ? open.height() : open.width());
+        // and along it
+        const double x = std::clamp((upright ? at.x() : at.y()) * width, span[0], span[1]), wide = upright ? open.width() : open.height();
+        const double left = between(x - drop, 0, wide), right = between(x + drop, width, wide);
+        switch (side) {
+        case 0:
+            return RectF(QPointF(frame.left() - gap + near, frame.top() + left), QPointF(frame.left() - gap + far, frame.top() + right));
+        case 1:
+            return RectF(QPointF(frame.left() + left, frame.top() - gap + near), QPointF(frame.left() + right, frame.top() - gap + far));
+        case 2:
+            return RectF(QPointF(frame.right() + gap - far, frame.top() + left), QPointF(frame.right() + gap - near, frame.top() + right));
+        default:
+            return RectF(QPointF(frame.left() + left, frame.bottom() + gap - far), QPointF(frame.left() + right, frame.bottom() + gap - near));
+        }
+    }
     // the drop, whole inside the frame, which itself swells first and shrinks last
     const double on = t - since;
     const double size = way == Rising ? 0.35 + 0.65 * smoothStep(0, paced(1.6 * s_bubbleWait), on) : 1 - 0.6 * smoothStep(paced(0.7 * s_bubbleSink), paced(s_bubbleSink), on);
     const double radius = size * std::min({s_bubbleDrop, frame.width() / 2, frame.height() / 2});
     const double x = std::clamp(frame.x() + at.x() * frame.width(), frame.left() + radius, frame.right() - radius);
     const double y = std::clamp(frame.y() + at.y() * frame.height() + s_bubbleRise, frame.top() + radius, frame.bottom() - radius);
-    const auto between = [](double a, double b, double t) {
-        return a + (b - a) * t;
-    };
     return RectF(QPointF(between(x - radius, frame.left(), open.width()), between(y - radius, frame.top(), open.height())),
                  QPointF(between(x + radius, frame.right(), open.width()), between(y + radius, frame.bottom(), open.height())));
+}
+
+QVector4D LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) const
+{
+    const double on = this->on(t);
+    const bool upright = side % 2;
+    const RectF drop = box(frame, t);
+    const double low = upright ? drop.left() : drop.top(), high = upright ? drop.right() : drop.bottom();
+    const double apart[] = {drop.left() - (frame.left() - gap), drop.top() - (frame.top() - gap), frame.right() + gap - drop.right(), frame.bottom() + gap - drop.bottom()};
+    // it stays where it came out, but off the drop's corners
+    const double from = upright ? frame.left() + std::clamp(at.x() * frame.width(), span[0], span[1]) : frame.top() + std::clamp(at.y() * frame.height(), span[0], span[1]);
+    const double in = std::min(40.0, (high - low) / 2);
+    const double middle = std::clamp(from, low + in, high - in);
+    // Halfway along they meet where they pull together from twice as far apart as they are. That falls off from the
+    // neck's middle (outline.glsl), so this is as strong as it takes to have the neck `half` wide there: with none
+    // of it left the two are only just joined, and then let go
+    const double half = std::min((high - low) / 2, s_splitNeck) * (1 - smoothStep(s_splitPinch, s_splitSnap, on));
+    const double fall = 1.6 * half + 12;
+    const double between = std::clamp(apart[side] - pulled, 0.0, 64.0);
+    const double strength = (2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half))
+        * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + 0.09, on));
+    return QVector4D(strength, middle, fall, upright ? 0 : 1);
+}
+
+RectF LiquidGlassBubble::reach(const RectF &frame) const
+{
+    // past the frame as far as its skin does, and on to the source (round whose corners, if it's a panel)
+    const double foot = s_splitFoot, out = s_shapeMargin, in = gap + (source ? drop : 0);
+    switch (side) {
+    case 0:
+        return frame.adjusted(-in, -foot, out, foot);
+    case 1:
+        return frame.adjusted(-foot, -in, foot, out);
+    case 2:
+        return frame.adjusted(-out, -foot, in, foot);
+    default:
+        return frame.adjusted(-foot, -out, foot, in);
+    }
 }
 
 double LiquidGlassBubble::shows(double t) const
@@ -313,6 +421,9 @@ double LiquidGlassBubble::shows(double t) const
 
 double LiquidGlassBubble::opacity(double t) const
 {
+    if (splits) {
+        return 1; // it comes out of something, and goes back into it
+    }
     const double on = t - since;
     switch (way) {
     case Rising:
@@ -326,17 +437,18 @@ double LiquidGlassBubble::opacity(double t) const
 
 bool LiquidGlassBubble::over(double t) const
 {
-    return t - since >= paced(way == Sinking ? s_bubbleSink : s_bubbleTime);
+    return t - since >= paced(splits ? (way == Sinking ? s_splitBack : s_splitTime) : (way == Sinking ? s_bubbleSink : s_bubbleTime));
 }
 
-// The corners a bubble's glass has in `box`: round while it's small, the frame's as it opens
-static BorderRadius bubbleCorners(const BorderRadius &frame, const RectF &box, const QSizeF &open, double soft)
+// The corners a bubble's glass has in `box`: round while it's small, the frame's as it opens (where that's square,
+// against the screen's edge or a panel, it always is, but for a drop that isn't there yet: `all`)
+static BorderRadius bubbleCorners(const BorderRadius &frame, const RectF &box, const QSizeF &open, double soft, bool all)
 {
     // (shaders/outline.glsl makes a radius of this a circle, at that softness)
     const double round = std::min(box.width(), box.height()) / 2 * 0.292893 / (0.292893 + 0.05 * soft);
     const double t = smoothStep(0.1, 1, std::min(open.width(), open.height()));
     const auto corner = [&](double radius) {
-        return radius > 0 ? round + (radius - round) * t : 0;
+        return radius > 0 || all ? round + (radius - round) * t : 0;
     };
     return BorderRadius(corner(frame.topLeft()), corner(frame.topRight()), corner(frame.bottomRight()), corner(frame.bottomLeft()));
 }
@@ -388,13 +500,17 @@ std::unique_ptr<GLShader> LiquidGlassEffect::glassShader(const QString &vertexFi
 void LiquidGlassEffect::OutlineLocations::find(GLShader *shader)
 {
     own = {shader->uniformLocation("box"), shader->uniformLocation("cornerRadius"), shader->uniformLocation("pull"), shader->uniformLocation("bulge")};
-    next[0] = {shader->uniformLocation("nextBox[0]"), shader->uniformLocation("nextRadius[0]"), shader->uniformLocation("nextPull[0]"), shader->uniformLocation("nextBulge[0]")};
-    next[1] = {shader->uniformLocation("nextBox[1]"), shader->uniformLocation("nextRadius[1]"), shader->uniformLocation("nextPull[1]"), shader->uniformLocation("nextBulge[1]")};
-    neck[0] = shader->uniformLocation("neck[0]");
-    neck[1] = shader->uniformLocation("neck[1]");
+    for (int i = 0; i < 3; ++i) {
+        const auto of = [shader, i](const char *name) {
+            return shader->uniformLocation((QByteArray(name) + '[' + QByteArray::number(i) + ']').constData());
+        };
+        next[i] = {of("nextBox"), of("nextRadius"), of("nextPull"), of("nextBulge")};
+        neck[i] = of("neck");
+    }
     soft = shader->uniformLocation("soft");
     nexts = shader->uniformLocation("nexts");
     share = shader->uniformLocation("share");
+    over = shader->uniformLocation("over");
 }
 
 void LiquidGlassEffect::OutlineLocations::set(GLShader *shader, const LiquidGlassOutline &outline, int count) const
@@ -409,6 +525,7 @@ void LiquidGlassEffect::OutlineLocations::set(GLShader *shader, const LiquidGlas
     shader->setUniform(soft, outline.soft);
     shader->setUniform(nexts, count);
     shader->setUniform(share, outline.share);
+    shader->setUniform(over, outline.over);
     for (int i = 0; i < count; ++i) {
         put(next[i], outline.next[i]);
         shader->setUniform(neck[i], outline.neck[i]);
@@ -756,7 +873,8 @@ void LiquidGlassEffect::loadLiquidGlassSettings()
     shape.soft = std::clamp(shapeGroup.readEntry("soft", shape.soft), 0.0, 1.0);
     shape.stretch = std::clamp(shapeGroup.readEntry("stretch", shape.stretch), 0.0, 1.5);
     shape.merge = std::clamp(shapeGroup.readEntry("merge", shape.merge), 0.0, 1.0);
-    m_bubbles = shapeGroup.readEntry("bubble", true);
+    const QString arrive = shapeGroup.readEntry("arrive", QStringLiteral("split"));
+    m_arrive = arrive == QLatin1String("slide") ? Arrive::Slide : arrive == QLatin1String("bubble") ? Arrive::Bubble : Arrive::Split;
 
     if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost || rimLight != m_rimLight || shape != m_shape) {
         m_rimLight = rimLight;
@@ -964,7 +1082,7 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     updateBlurRegion(w);
 }
 
-// Whether a window comes and goes as a bubble: those KWin slides in from the screen's edge (notifications' popups,
+// Whether a window comes and goes as a drop of glass: those KWin slides in from the screen's edge (notifications' popups,
 // and what asks for it: the launcher's and the tray's), and KRunner's, which it slides or scales, by where that's
 // set to show. Not panels: they only hide behind the edge
 bool LiquidGlassEffect::bubbles(EffectWindow *w) const
@@ -982,10 +1100,77 @@ bool LiquidGlassEffect::bubbles(EffectWindow *w) const
     return internal && internal->property("kwin_slide").isValid();
 }
 
-// A window that's just come, about to be drawn for the first time: it comes up as a bubble, if it's glass
+// The side a window comes in from: 0 left, 1 top, 2 right, 3 bottom
+int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
+{
+    const RectF screen = w->screen()->geometryF();
+    const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
+    if (isPopup(w)) {
+        // (as KWin's slidingnotifications effect has it)
+        const bool centred = frame.left() < screen.center().x() && screen.center().x() < frame.right();
+        return centred ? (gaps[1] <= gaps[3] ? 1 : 3) : (gaps[0] <= gaps[2] ? 0 : 2);
+    }
+    if (const SurfaceInterface *surface = w->surface()) {
+        if (const auto slide = surface->slideOnShowHide()) {
+            switch (slide->location()) {
+            case SlideInterface::Left:
+                return 0;
+            case SlideInterface::Top:
+                return 1;
+            case SlideInterface::Right:
+                return 2;
+            default:
+                return 3;
+            }
+        }
+    }
+    return w->isAppletPopup() ? std::min_element(gaps, gaps + 4) - gaps : 1; // KRunner, wherever it is
+}
+
+// What a window on its way in or out splits off or goes back into: a panel on the side it comes in from, or else
+// the screen's edge there
+void LiquidGlassEffect::findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const
+{
+    const RectF screen = w->screen()->geometryF();
+    const int side = bubble.side;
+    const bool upright = side % 2;
+    const double width = upright ? frame.width() : frame.height();
+    const auto gapTo = [&](const RectF &box) {
+        // from the frame to the near edge of what's on that side
+        const double gaps[] = {frame.left() - box.right(), frame.top() - box.bottom(), box.left() - frame.right(), box.top() - frame.bottom()};
+        return gaps[side];
+    };
+    const double toScreen[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
+    bubble.source = nullptr;
+    bubble.gap = toScreen[side] + s_splitEdge;
+    bubble.drop = std::min({s_splitDrop, frame.width() / 2, frame.height() / 2});
+    bubble.span[0] = std::min(bubble.drop, width / 2);
+    bubble.span[1] = width - bubble.span[0];
+    for (const auto &[other, info] : m_windows) {
+        if (!other->isDock() || other->isDeleted() || !other->isVisible() || other->screen() != w->screen()) {
+            continue;
+        }
+        const RectF panel = glassOf(other, info);
+        const double gap = gapTo(panel), thick = upright ? panel.height() : panel.width();
+        // where along the frame it is, but for its corners
+        const double start = (upright ? panel.left() - frame.left() : panel.top() - frame.top()) + thick / 2;
+        const double end = (upright ? panel.right() - frame.left() : panel.bottom() - frame.top()) - thick / 2;
+        const double low = std::max(start, bubble.drop), high = std::min(end, width - bubble.drop);
+        if (panel.isEmpty() || thick < 16 || gap < -8 || gap > 160 || gap >= bubble.gap || low > high) {
+            continue;
+        }
+        bubble.source = other;
+        bubble.gap = gap;
+        bubble.drop = std::min(bubble.drop, thick / 2 - 3);
+        bubble.span[0] = low;
+        bubble.span[1] = high;
+    }
+}
+
+// A window that's just come, about to be drawn for the first time: it comes up as a drop of glass, if it's glass
 void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
 {
-    if (!m_bubbles || !(m_liquidGlass || m_frosted) || !m_windowPass.shader || effects->animationTimeFactor() <= 0
+    if (m_arrive == Arrive::Slide || !(m_liquidGlass || m_frosted) || !m_windowPass.shader || effects->animationTimeFactor() <= 0
         || effects->activeFullScreenEffect() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity() || !bubbles(w)) {
         return;
     }
@@ -1003,25 +1188,22 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
     w->setData(WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     bubble.at = QPointF(0.5, 0.5);
     bubble.ahead = std::clamp(frame.width() / frame.height() - 1, 0.0, 1.0);
-    const RectF screen = w->screen()->geometryF();
-    // (as KWin's slidingnotifications effect has it)
-    bubble.sideways = isPopup(w) && !(frame.left() < screen.center().x() && screen.center().x() < frame.right());
+    bubble.side = sideOf(w, frame);
+    bubble.sideways = isPopup(w) && bubble.side % 2 == 0;
     if (w->isAppletPopup()) {
         // out of its panel: where the pointer opened it, if it did
-        const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
-        const int side = std::min_element(gaps, gaps + 4) - gaps;
         const QPointF pointer = effects->cursorPos();
         const double x = (pointer.x() - frame.left()) / frame.width(), y = (pointer.y() - frame.top()) / frame.height();
-        const bool upright = frame.bottom() + 120 > screen.bottom() || frame.top() - 120 < screen.top();
-        if (upright && (side == 1 || side == 3 || frame.width() < screen.width() / 2)) {
-            const bool below = gaps[3] < gaps[1];
-            const bool near = x > -0.2 && x < 1.2 && std::abs(pointer.y() - (below ? frame.bottom() : frame.top())) < 120;
-            bubble.at = QPointF(near ? std::clamp(x, 0.0, 1.0) : 0.5, below ? 1 : 0);
-        } else {
-            const bool right = gaps[2] < gaps[0];
-            const bool near = y > -0.2 && y < 1.2 && std::abs(pointer.x() - (right ? frame.right() : frame.left())) < 120;
-            bubble.at = QPointF(right ? 1 : 0, near ? std::clamp(y, 0.0, 1.0) : 0.5);
-        }
+        const double off[] = {pointer.x() - frame.left(), pointer.y() - frame.top(), pointer.x() - frame.right(), pointer.y() - frame.bottom()};
+        const double along = bubble.side % 2 ? x : y;
+        const double from = along > -0.2 && along < 1.2 && std::abs(off[bubble.side]) < 120 ? std::clamp(along, 0.0, 1.0) : 0.5;
+        const double near = bubble.side < 2 ? 0 : 1;
+        bubble.at = bubble.side % 2 ? QPointF(from, near) : QPointF(near, from);
+    }
+    bubble.splits = m_arrive == Arrive::Split;
+    if (bubble.splits) {
+        findSource(w, frame, bubble);
+        effects->addRepaint(bubble.reach(frame));
     }
 }
 
@@ -1033,17 +1215,31 @@ void LiquidGlassEffect::slotWindowClosed(EffectWindow *w)
         return;
     }
     LiquidGlassBubble &bubble = it->second.bubble;
-    if (!m_bubbles || effects->animationTimeFactor() <= 0 || effects->activeFullScreenEffect() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
+    if (m_arrive == Arrive::Slide || effects->animationTimeFactor() <= 0 || effects->activeFullScreenEffect() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
         return;
     }
     const double now = monotonicNow();
+    if (const bool splits = m_arrive == Arrive::Split; bubble.way == LiquidGlassBubble::Still && splits != bubble.splits) {
+        bubble.splits = splits; // set otherwise since it came
+    }
     bubble.from = bubble.open(now);
+    bubble.turned = bubble.on(now);
+    if (bubble.splits && bubble.way == LiquidGlassBubble::Still) {
+        // (it may have moved since, and the panel too)
+        findSource(w, frameOf(w, it->second), bubble);
+    }
     bubble.way = LiquidGlassBubble::Sinking;
     bubble.since = now;
     m_sinking[w] = EffectWindowDeletedRef(w);
     // over what gets the focus now: a full-screen window would cover it at once
     effects->setElevatedWindow(w, true);
     w->addRepaintFull();
+}
+
+void LiquidGlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+{
+    m_painted = deviceRegion;
+    effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
 }
 
 void LiquidGlassEffect::postPaintScreen()
@@ -1056,6 +1252,12 @@ void LiquidGlassEffect::postPaintScreen()
         }
         w->addRepaintFull();
         effects->addRepaint(w->expandedGeometry());
+        if (data.bubble.splits) {
+            effects->addRepaint(data.bubble.reach(frameOf(w, data)));
+            if (data.bubble.source) {
+                data.bubble.source->addRepaintFull(); // its edge opens where the drop comes out
+            }
+        }
         if (!data.bubble.over(now)) {
             continue;
         }
@@ -1073,6 +1275,11 @@ void LiquidGlassEffect::postPaintScreen()
 void LiquidGlassEffect::slotWindowDeleted(EffectWindow *w)
 {
     m_added.erase(w);
+    for (auto &[other, data] : m_windows) {
+        if (data.bubble.source == w) {
+            data.bubble.source = nullptr;
+        }
+    }
     if (w == m_clickWindow) {
         m_clickWindow = nullptr;
     }
@@ -1387,7 +1594,7 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
     return true;
 }
 
-void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)
+void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &region, WindowPaintData &data)
 {
     if (const auto it = m_windows.find(w); it != m_windows.end()) {
         LiquidGlassBubble &bubble = it->second.bubble;
@@ -1408,6 +1615,11 @@ void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const Rende
             data.setOpacity(bubble.opacity(m_frameTime));
         }
     }
+    // Splitting off, it draws outside its frame, over to what it splits off: KWin's sliding effects, which don't
+    // know that they aren't sliding it, leave it only a part of what's being painted
+    const auto it = m_windows.find(w);
+    const bool splitting = it != m_windows.end() && it->second.bubble.splits && it->second.bubble.way != LiquidGlassBubble::Still;
+    const Region deviceRegion = splitting && region != Region::infinite() ? m_painted : region;
     m_drawn.reset();
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
     const std::optional<LiquidGlassDrawn> drawn = std::exchange(m_drawn, std::nullopt);
@@ -1434,10 +1646,23 @@ QPointF LiquidGlassSkin::shiftAt(double t) const
     return QPointF(on.x() * shift.x() > 0 ? on.x() : 0, on.y() * shift.y() > 0 ? on.y() : 0);
 }
 
-// Where a window's glass is: the box its blur region fills, or as much of it as the bubble it comes up as
+// Where a window's frame is: the box its blur region fills
+RectF LiquidGlassEffect::frameOf(const EffectWindow *w, const BlurEffectData &data) const
+{
+    return blurRegion(const_cast<EffectWindow *>(w)).boundingRect().translated(w->pos() + data.skin.shiftAt(m_frameTime));
+}
+
+// and its glass: that, or the drop it comes up as
 RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const BlurEffectData &data) const
 {
-    return data.bubble.box(blurRegion(const_cast<EffectWindow *>(w)).boundingRect().translated(w->pos() + data.skin.shiftAt(m_frameTime)), m_frameTime);
+    return data.bubble.box(frameOf(w, data), m_frameTime);
+}
+
+// The neck from a window that's splitting off to what it splits off
+QVector4D LiquidGlassEffect::neckOf(const EffectWindow *w, const BlurEffectData &data) const
+{
+    const int side = data.bubble.side;
+    return data.bubble.neck(frameOf(w, data), m_frameTime, data.skin.pull[side] + data.skin.bulge[side]);
 }
 
 // Takes a glass's edges on to the frame being painted. Each is a mass on a spring to where it belongs, damped
@@ -1519,6 +1744,12 @@ void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
             const double opened = std::min(open.width(), open.height()), firm = smoothStep(0.9, 1, opened);
             ends = ends < 0 ? ends * firm : ends;
             more = (more < 0 ? more * firm : more) + m_shape.stretch * s_bubbleSwell * smoothStep(0, 0.25, opened) * (1 - opened) * room;
+        }
+        if (data.bubble.splits && bubble && i == (data.bubble.side + 2) % 4) {
+            // what comes out of a surface comes out round
+            const QSizeF open = data.bubble.open(m_frameTime);
+            const double wide = i % 2 ? glass.width() : glass.height();
+            more += m_shape.stretch * std::min(s_splitDome, 0.13 * wide) * (1 - smoothStep(0.2, 0.9, std::min(open.width(), open.height())));
         }
         *pull[i] = ends;
         *bulge[i] = more;
@@ -1627,8 +1858,9 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     }
 
     const RectF placed = window.translated(data.xTranslation(), data.yTranslation());
-    const Rect deviceRect = viewport.mapToDeviceCoordinates(placed).rounded();
     const Rect deviceBackground = viewport.mapToDeviceCoordinates(drawn.area).rounded();
+    const Rect windowRect = viewport.mapToDeviceCoordinates(placed).rounded();
+    const Rect deviceRect = info.bubble.splits && info.bubble.way != LiquidGlassBubble::Still ? windowRect.united(deviceBackground) : windowRect;
     const std::optional<int> vertexCount = uploadRects(deviceRegion, deviceRect, deviceBackground.topLeft());
     if (!vertexCount) {
         return false;
@@ -1641,7 +1873,7 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     ShaderManager::instance()->pushShader(shader);
     QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
     projectionMatrix.translate(drawn.background.x(), drawn.background.y());
-    const QPointF corner = deviceRect.topLeft() - deviceBackground.topLeft();
+    const QPointF corner = windowRect.topLeft() - deviceBackground.topLeft();
     shader->setUniform(m_windowPass.mvpMatrixLocation, projectionMatrix);
     m_windowPass.outline.set(shader, drawn.outline, drawn.outline.nexts);
     const LiquidGlassBubble &bubble = info.bubble;
@@ -1649,7 +1881,7 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     const double opened = std::min(open.width(), open.height());
     shader->setUniform(m_windowPass.frameLocation, drawn.frame);
     shader->setUniform(m_windowPass.frameRadiusLocation, drawn.frameCorners);
-    shader->setUniform(m_windowPass.bubbleLocation, QVector4D(bubble.way == LiquidGlassBubble::Still ? 0 : 1, bubble.shows(m_frameTime),
+    shader->setUniform(m_windowPass.bubbleLocation, QVector4D(bubble.way == LiquidGlassBubble::Still ? 0 : bubble.splits ? 2 : 1, bubble.shows(m_frameTime),
                                                               s_bubbleContent + (1 - s_bubbleContent) * opened, opened));
     shader->setUniform(m_windowPass.joinedLocation, int(drawn.outline.joined));
     shader->setUniform(m_windowPass.windowUnitLocation, 0);
@@ -2299,26 +2531,39 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
     const LiquidGlassBubble &bubble = blurInfo.bubble;
     const bool bubbling = liquidGlass && bubble.way != LiquidGlassBubble::Still;
     const RectF glass = bubbling ? bubble.box(frame, m_frameTime) : frame;
-    // The glass has a shape of its own: the window is drawn into a texture and bent to it (drawShaped()). While
-    // that moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
-    // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
-    // the screen's edge: there's nothing to fetch.
-    const bool shaped = liquidGlass && !bevelCorners.isNull() && m_windowPass.shader && (bubbling || m_shape != Shape{0, 0, 0})
-        && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
+    // or outside it, joined to the panel or the screen's edge it splits off; and a panel has whatever does that to it
     struct NextGlass
     {
-        const EffectWindow *window;
+        const EffectWindow *window; // (none: the screen's edge)
         const BlurEffectData *info;
         RectF glass;
         double gap; // between them
         double facing; // how wide they face each other
         bool sideways; // side by side, not one above the other
         double joined; // 0..1
+        int over = 0; // 1: this one splits off that; 2: that one off this; and then
+        QVector4D neck; // is LiquidGlassBubble::neck()
     };
     QList<NextGlass> nextTo;
+    if (liquidGlass && w->isDock() && m_windowPass.shader) {
+        for (auto &[other, info] : m_windows) {
+            if (nextTo.size() < 3 && info.bubble.source == w && info.bubble.splits && info.bubble.way != LiquidGlassBubble::Still && !info.corners.isNull()) {
+                stepSkin(other, info);
+                nextTo.append(NextGlass{other, &info, glassOf(other, info), 0, 0, false, 1, 2, neckOf(other, info)});
+            }
+        }
+    }
+    // The glass has a shape of its own: the window is drawn into a texture and bent to it (drawShaped()). While
+    // that moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
+    // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
+    // the screen's edge: there's nothing to fetch.
+    const bool shaped = liquidGlass && m_windowPass.shader && (!nextTo.isEmpty() || (!bevelCorners.isNull() && (bubbling || m_shape != Shape{0, 0, 0})))
+        && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
     Rect backgroundRect = frameRect;
-    if (shaped) {
+    if (liquidGlass) {
         blurInfo.corners = bevelCorners;
+    }
+    if (shaped) {
         LiquidGlassSkin &skin = blurInfo.skin;
         const QPointF shift(data.xTranslation(), data.yTranslation());
         if (m_frameTime > skin.shiftTime) {
@@ -2330,10 +2575,29 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         skin.opacity = opacity;
         stepSkin(w, blurInfo);
         bool reaches = skin.live;
+        const bool splitting = bubbling && bubble.splits;
+        if (splitting) {
+            const auto source = m_windows.find(bubble.source);
+            const bool panel = bubble.source && source != m_windows.end();
+            RectF from;
+            if (panel) {
+                from = glassOf(source->first, source->second);
+            } else if (const LogicalOutput *output = w->screen()) {
+                // all there is past that edge
+                const RectF screen = output->geometryF();
+                const double far = 4000, off = s_splitEdge;
+                const RectF past[] = {RectF(QPointF(screen.left() - far, screen.top() - far), QPointF(screen.left() - off, screen.bottom() + far)),
+                                      RectF(QPointF(screen.left() - far, screen.top() - far), QPointF(screen.right() + far, screen.top() - off)),
+                                      RectF(QPointF(screen.right() + off, screen.top() - far), QPointF(screen.right() + far, screen.bottom() + far)),
+                                      RectF(QPointF(screen.left() - far, screen.bottom() + off), QPointF(screen.right() + far, screen.bottom() + far))};
+                from = past[bubble.side];
+            }
+            nextTo.append(NextGlass{panel ? source->first : nullptr, panel ? &source->second : nullptr, from, 0, 0, false, 1, 1, neckOf(w, blurInfo)});
+        }
         if (isPopup(w) && m_shape.merge > 0 && !w->isDeleted()) {
             // the popups next to it: while either has just come or moved, they're joined
             for (auto &[other, info] : m_windows) {
-                if (nextTo.size() == 2) {
+                if (nextTo.size() == (splitting ? 3 : 2)) {
                     break;
                 }
                 if (other == w || !isPopup(other) || other->isDeleted() || !other->isVisible() || other->screen() != w->screen() || info.corners.isNull()) {
@@ -2360,7 +2624,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         }
         if (reaches) {
             w->addRepaintFull();
-            Rect reach = frameRect.adjusted(-s_shapeMargin, -s_shapeMargin, s_shapeMargin, s_shapeMargin);
+            Rect reach = splitting ? bubble.reach(frame).rounded() : frameRect.adjusted(-s_shapeMargin, -s_shapeMargin, s_shapeMargin, s_shapeMargin);
             if (const LogicalOutput *output = w->screen()) {
                 reach = reach.intersected(output->geometryF().rounded());
             }
@@ -2408,7 +2672,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             return boxOf(rect, still, left, top, right, bottom);
         };
         const auto cornersOf = [&](const LiquidGlassBubble &bubble, const BorderRadius &corners, const RectF &box) {
-            return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble.open(m_frameTime), m_shape.soft)).scaled(scale).toVector();
+            return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble.open(m_frameTime), m_shape.soft, bubble.splits)).scaled(scale).toVector();
         };
         const QVector4D frameBox = ownBox(frame, true), frameCorners = bevelCorners.scaled(scale).toVector();
         outline.own = {bubbling ? ownBox(glass, false) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
@@ -2420,6 +2684,18 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         for (const NextGlass &n : std::as_const(nextTo)) {
             const int i = outline.nexts++;
             outline.joined = outline.joined || n.joined > 0;
+            if (n.over) {
+                const double from = n.neck.w() > 0.5 ? backgroundRect.y() : backgroundRect.x();
+                outline.neck[i] = QVector4D(n.neck.x() * scale, (n.neck.y() - from) * scale, n.neck.z() * scale, n.neck.w());
+                const int side = (n.over == 1 ? bubble : n.info->bubble).side;
+                outline.over[i] = side < 2 ? -n.over : n.over;
+                if (n.over == 1) {
+                    outline.next[i] = {n.window ? ownBox(n.glass, true) : boxOf(n.glass, false, 0, 0, 0, 0), n.window ? n.info->corners.scaled(scale).toVector() : QVector4D(), QVector4D(), QVector4D()};
+                } else {
+                    outline.next[i] = {boxOf(n.glass, false, 0, 0, 0, 0), cornersOf(n.info->bubble, n.info->corners, n.glass), n.info->skin.pull * scale, n.info->skin.bulge * scale};
+                }
+                continue;
+            }
             const LiquidGlassSkin &skin = n.info->skin;
             const double middle = n.sideways ? (std::max(glass.top(), n.glass.top()) + std::min(glass.bottom(), n.glass.bottom())) / 2 - backgroundRect.y()
                                              : (std::max(glass.left(), n.glass.left()) + std::min(glass.right(), n.glass.right())) / 2 - backgroundRect.x();

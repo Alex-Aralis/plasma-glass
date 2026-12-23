@@ -101,9 +101,10 @@ struct LiquidGlassOutline
     float soft = 0;
     int nexts = 0;
     bool joined = false; // to any of them, now; if not, only its shadow has to mind them
-    Shape next[2];
-    QVector4D neck[2];
-    QVector2D share;
+    Shape next[3];
+    QVector4D neck[3];
+    QVector3D share;
+    QVector3D over; // 1: it splits off that one; 2: that one splits off it (below 0: to the left of it or above)
 };
 
 // how a glass's edges trail it as it moves, like a drop's skin: each on a spring to where it belongs, and its
@@ -134,7 +135,9 @@ struct LiquidGlassSkin
 };
 
 // a window coming up out of the screen as a bubble, and sinking back into one as it closes, where KWin would
-// slide it in from the screen's edge: a drop of glass that swells to the window's frame
+// slide it in from the screen's edge: a drop of glass that swells to the window's frame. Or it splits off what's
+// there, as a cell divides: the drop bulges out of the panel or the screen's side, draws a neck out behind it that
+// pinches off, and springs to its place; and closing it goes back into that
 struct LiquidGlassBubble
 {
     enum Way {
@@ -149,6 +152,19 @@ struct LiquidGlassBubble
     QSizeF from; // how far open it was as it began to sink (0..1 each way)
     bool sideways = false; // KWin slides it in from the side, not from above or below
     bool bubbles = false; // it's a window that comes and goes like this
+
+    bool splits = false; // off what's on that side of it:
+    int side = 3; // 0 left, 1 top, 2 right, 3 bottom
+    EffectWindow *source = nullptr; // a panel (none: the screen's edge)
+    double gap = 0; // logical px from the frame to that
+    double drop = 0; // the drop's radius
+    double span[2] = {0, 0}; // where along the source the drop may come out, from the frame's left (or top)
+    double turned = 0; // s into its coming (on()) it was when it turned back
+    double on(double t) const; // s: how far into its coming it is
+    // the neck, as shaders/outline.glsl takes it but in logical px on the desktop: `pulled`: how far the drop's skin
+    // reaches towards the source
+    QVector4D neck(const RectF &frame, double t, double pulled) const;
+    RectF reach(const RectF &frame) const; // all it may cover
 
     QSizeF open(double t) const; // how far open it is, each way (0: a drop, 1: the frame)
     RectF box(const RectF &frame, double t) const; // and its glass, in that frame
@@ -239,6 +255,7 @@ public:
     void reconfigure(ReconfigureFlags flags) override;
     void prePaintScreen(ScreenPrePaintData &data) override;
     void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) override;
     void postPaintScreen() override;
     void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) override;
 
@@ -292,10 +309,14 @@ private:
     bool drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassDrawn &drawn);
     std::optional<int> uploadRects(const Region &deviceRegion, const Rect &deviceRect, const QPointF &origin, const Rect &hole = Rect());
     std::unique_ptr<GLShader> glassShader(const QString &vertexFile, const QString &fragmentFile) const;
+    RectF frameOf(const EffectWindow *w, const BlurEffectData &data) const;
     RectF glassOf(const EffectWindow *w, const BlurEffectData &data) const;
     void stepSkin(EffectWindow *w, BlurEffectData &data);
     bool bubbles(EffectWindow *w) const;
     void riseAsBubble(EffectWindow *w, BlurEffectData &data);
+    int sideOf(EffectWindow *w, const RectF &frame) const;
+    void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
+    QVector4D neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
     std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
@@ -331,9 +352,9 @@ private:
             int box, corners, pull, bulge;
         };
         Shape own;
-        Shape next[2];
-        int neck[2];
-        int soft, nexts, share;
+        Shape next[3];
+        int neck[3];
+        int soft, nexts, share, over;
         void find(GLShader *shader);
         void set(GLShader *shader, const LiquidGlassOutline &outline, int count) const;
     };
@@ -501,7 +522,14 @@ private:
         bool operator==(const Shape &) const = default;
     };
     Shape m_shape;
-    bool m_bubbles = true; // [Shape] bubble: windows KWin would slide in come up as bubbles instead
+    // [Shape] arrive: how windows KWin would slide in come and go
+    enum class Arrive {
+        Split, // they split off the panel or the screen's side
+        Bubble, // they come up as bubbles
+        Slide, // as KWin has it
+    };
+    Arrive m_arrive = Arrive::Split;
+    Region m_painted; // what of the screen is being painted, device px
     std::unordered_map<EffectWindow *, double> m_added; // s: when the windows not drawn yet came
     std::unordered_map<EffectWindow *, EffectWindowDeletedRef> m_sinking; // closed windows, kept while they sink
     std::optional<LiquidGlassDrawn> m_drawn; // the glass blur() has just drawn

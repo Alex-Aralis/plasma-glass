@@ -52,6 +52,8 @@ export WAYLAND_DISPLAY="$SOCK" QT_QPA_PLATFORM=wayland
 if [ -n "${REFRESH:-}" ]; then
     kscreen-doctor "output.Virtual-0.addCustomMode.$WIDTH.$HEIGHT.$REFRESH.full" >"$WORK/kscreen.log" 2>&1
     kscreen-doctor "output.Virtual-0.mode.${WIDTH}x${HEIGHT}@$((REFRESH / 1000))" >>"$WORK/kscreen.log" 2>&1
+    # (the custom mode comes up at scale 1)
+    [ "$SCALE" = 1 ] || kscreen-doctor "output.Virtual-0.scale.$SCALE" >>"$WORK/kscreen.log" 2>&1
     kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'Output|Modes' | cut -c1-160 >>"$WORK/kscreen.log"
 fi
 
@@ -218,9 +220,8 @@ JS
         sleep 6  # panel, tray and the popups plasmashell preloads
         spectacle -b -n -f -o "$WORK/shots/bg.png" >/dev/null 2>&1
         if [ "$1" = notify ] && [ -n "${SECONDS_CAPTURED:-}" ]; then
-            # recorded: three come one after the other, then the first goes and the others move down; the
-            # custom mode (REFRESH) leaves the screen at scale 1
-            area=$(awk "BEGIN{printf \"POPUPS {\\\"x\\\": %d, \\\"y\\\": %d, \\\"width\\\": 480, \\\"height\\\": 600}\", $WIDTH - 504, $HEIGHT - 640}")
+            # recorded: three come one after the other, then the first goes and the others move down
+            area=$(awk "BEGIN{printf \"POPUPS {\\\"x\\\": %d, \\\"y\\\": %d, \\\"width\\\": 480, \\\"height\\\": 600}\", $WIDTH / $SCALE - 504, $HEIGHT / $SCALE - 640}")
             "$TOOL_PYTHON" -I "$HERE/frames.py" record "$WORK/record.mkv" "$SECONDS_CAPTURED" "$area" >"$WORK/grab.log" 2>&1 &
             REC=$!
             sleep 1; first=$(notify-send -p --app-name=plasma-glass --icon=mail-unread "First" "It goes away again after the others have come.")
