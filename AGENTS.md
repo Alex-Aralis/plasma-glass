@@ -513,6 +513,10 @@ change different files), and each repo's check applies the other's installed pat
   - The neck: two shapes meet halfway once the smooth minimum's strength is twice their distance, so `neck()` works
     out the strength from the width it's to have, and it breaks exactly where that reaches 0. It counts the skin's
     stretch in (`pulled`), or it would break early or late.
+  - It lets go when it's all but full size (the user, the same day: "have the split happen closer to when the elements
+    are full size"): thin at 95 % open, broken at 98 %, so its contents show while it still hangs on. Being full size
+    away from its place, it goes a dozen px past it, which `reach()` counts in; next to a panel it's drawn out less for
+    that (`drawnOut()`). `s_splitSnap`, `s_splitPinch` and `s_splitSettleAt` move together with `s_splitGrow`.
   - It draws outside the window, over to its source (`reach()`): repainted each frame from `postPaintScreen()`, and in
     the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
     that area isn't being painted (the first frame) it stays inside the frame.

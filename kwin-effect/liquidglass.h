@@ -161,6 +161,7 @@ struct LiquidGlassBubble
     double span[2] = {0, 0}; // where along the source the drop may come out, from the frame's left (or top)
     double turned = 0; // s into its coming (on()) it was when it turned back
     double on(double t) const; // s: how far into its coming it is
+    double drawnOut() const; // how far off its source it goes before it's let go
     // the neck, as shaders/outline.glsl takes it but in logical px on the desktop: `pulled`: how far the drop's skin
     // reaches towards the source
     QVector4D neck(const RectF &frame, double t, double pulled) const;

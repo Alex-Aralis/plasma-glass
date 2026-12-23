@@ -176,24 +176,26 @@ static constexpr double s_bubbleSink = 0.27;
 static constexpr double s_bubbleDraw = 0.86;
 static constexpr double s_bubbleContent = 0.88;
 // Splitting off (LiquidGlassBubble::splits): the drop's radius, at most (logical px); how far the source draws the
-// neck out before it's let go; how wide the neck is at first (half of it); from when to when it pinches (s); how
+// neck out before it's let go, and how far with a way to go; how wide the neck is at first (half of it); from when to when it pinches (s); how
 // fast the drop moves out, grows away from the source and along it, and springs to its place once let go (1/s), and
-// when it sets off on each (s); all of it for this long (s); and how long it takes to go back (s)
+// when it sets off on each (s); all of it for this long (s); and how long it takes to go back (s). It lets go
+// as it's all but full size: open to 95 % the neck is thin, at 98 % it breaks
 static constexpr double s_splitDrop = 15;
-static constexpr double s_splitReach = 48;
+static constexpr double s_splitReach = 36;
+static constexpr double s_splitReachFar = 56;
 static constexpr double s_splitNeck = 64;
-static constexpr double s_splitPinch = 0.1;
-static constexpr double s_splitSnap = 0.36;
+static constexpr double s_splitPinch = 0.2;
+static constexpr double s_splitSnap = 0.45;
 static constexpr double s_splitOut = 14;
-static constexpr double s_splitGrow = 12;
-static constexpr double s_splitWiden = 13;
+static constexpr double s_splitGrow = 14;
+static constexpr double s_splitWiden = 15;
 static constexpr double s_splitSettle = 17;
 static constexpr double s_splitOutAt = 0.03;
 static constexpr double s_splitGrowAt = 0.05;
 static constexpr double s_splitWidenAt = 0.02;
-static constexpr double s_splitSettleAt = 0.31;
-static constexpr double s_splitTime = 0.7;
-static constexpr double s_splitBack = 0.4;
+static constexpr double s_splitSettleAt = 0.41;
+static constexpr double s_splitTime = 0.8;
+static constexpr double s_splitBack = 0.42;
 // how far past the frame's sides the neck's foot may spread; how far off the screen its edge is taken to be, so that
 // no light runs along it; and how far the drop's front bulges out while it's small, at most
 static constexpr double s_splitFoot = 48;
@@ -310,10 +312,8 @@ QSizeF LiquidGlassBubble::open(double t) const
     const double on = (t - since) / pace;
     if (splits && way != Still) {
         const double on = this->on(t);
-        // (with a way to go, it spreads out once it's off)
-        const double wait = s_splitWidenAt + 0.12 * smoothStep(60, 200, gap);
         const double away = springOpen(on - s_splitGrowAt, s_splitGrow, s_splitTime - s_splitGrowAt);
-        const double along = springOpen(on - wait, s_splitWiden, s_splitTime - wait);
+        const double along = springOpen(on - s_splitWidenAt, s_splitWiden, s_splitTime - s_splitWidenAt);
         return side % 2 ? QSizeF(along, away) : QSizeF(away, along);
     }
     switch (way) {
@@ -328,6 +328,11 @@ QSizeF LiquidGlassBubble::open(double t) const
     default:
         return QSizeF(1, 1);
     }
+}
+
+double LiquidGlassBubble::drawnOut() const
+{
+    return s_splitReach + (s_splitReachFar - s_splitReach) * smoothStep(20, 120, gap);
 }
 
 RectF LiquidGlassBubble::box(const RectF &frame, double t) const
@@ -345,7 +350,7 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
         const double depth = upright ? frame.height() : frame.width(), width = upright ? frame.width() : frame.height();
         // out of the source: from hidden in it, as far as it's drawn out, and from there to its place
         const double from = -2 * drop - 4;
-        const double drawn = between(from, s_splitReach, springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt));
+        const double drawn = between(from, drawnOut(), springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt));
         const double near = between(drawn, gap, springOpen(on - s_splitSettleAt, s_splitSettle, s_splitTime - s_splitSettleAt));
         const double far = near + between(2 * drop, depth, upright ? open.height() : open.width());
         // and along it
@@ -397,7 +402,8 @@ QVector4D LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) c
 RectF LiquidGlassBubble::reach(const RectF &frame) const
 {
     // past the frame as far as its skin does, and on to the source (round whose corners, if it's a panel)
-    const double foot = s_splitFoot, out = s_shapeMargin, in = gap + (source ? drop : 0);
+    // (and as far past it as it's drawn out further than its place is)
+    const double foot = s_splitFoot, out = s_shapeMargin + std::max(drawnOut() - gap, 0.0), in = gap + (source ? drop : 0);
     switch (side) {
     case 0:
         return frame.adjusted(-in, -foot, out, foot);
