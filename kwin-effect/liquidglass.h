@@ -8,6 +8,7 @@
 #pragma once
 
 #include "effect/effect.h"
+#include "effect/effectwindow.h"
 #include "input_event_spy.h"
 #include "opengl/glutils.h"
 #include "scene/item.h"
@@ -132,6 +133,30 @@ struct LiquidGlassSkin
     QPointF shiftAt(double t) const;
 };
 
+// a window coming up out of the screen as a bubble, and sinking back into one as it closes, where KWin would
+// slide it in from the screen's edge: a drop of glass that swells to the window's frame
+struct LiquidGlassBubble
+{
+    enum Way {
+        Still,
+        Rising,
+        Sinking,
+    };
+    Way way = Still;
+    double since = 0; // s: when it set off
+    QPointF at; // where in the frame the drop is (0..1 each way)
+    double ahead = 0; // how much sooner it opens up and down than across (0..1: the wider it is)
+    QSizeF from; // how far open it was as it began to sink (0..1 each way)
+    bool sideways = false; // KWin slides it in from the side, not from above or below
+    bool bubbles = false; // it's a window that comes and goes like this
+
+    QSizeF open(double t) const; // how far open it is, each way (0: a drop, 1: the frame)
+    RectF box(const RectF &frame, double t) const; // and its glass, in that frame
+    double shows(double t) const; // how much of what's in the window is to be seen (0..1)
+    double opacity(double t) const;
+    bool over(double t) const;
+};
+
 struct BlurEffectData
 {
     /// The region that should be blurred behind the window
@@ -172,6 +197,7 @@ struct BlurEffectData
 
     /// its edges, and the window as it draws itself, for the effect to bend to them (shaders/window.frag)
     LiquidGlassSkin skin;
+    LiquidGlassBubble bubble;
     BorderRadius corners; // as they were last read off its blur region, for the glass next to it
     std::unique_ptr<GLTexture> windowTexture;
     std::unique_ptr<GLFramebuffer> windowFramebuffer;
@@ -194,6 +220,8 @@ struct LiquidGlassDrawn
     float opacity;
     QVector2D waves; // what the liquid's slope and height are multiplied by (0: still)
     bool shaped; // the window has to be bent to the outline
+    QVector4D frame; // the window's own frame (as the outline's box) and its corners: the glass's too, but
+    QVector4D frameCorners; // while it's a bubble
     bool rim;
 };
 
@@ -210,6 +238,8 @@ public:
 
     void reconfigure(ReconfigureFlags flags) override;
     void prePaintScreen(ScreenPrePaintData &data) override;
+    void prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data) override;
+    void postPaintScreen() override;
     void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) override;
 
     bool provides(Feature feature) override;
@@ -231,6 +261,7 @@ public:
 
 public Q_SLOTS:
     void slotWindowAdded(KWin::EffectWindow *w);
+    void slotWindowClosed(KWin::EffectWindow *w);
     void slotWindowDeleted(KWin::EffectWindow *w);
     void slotViewRemoved(KWin::RenderView *view);
 #if KWIN_BUILD_X11
@@ -261,8 +292,10 @@ private:
     bool drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassDrawn &drawn);
     std::optional<int> uploadRects(const Region &deviceRegion, const Rect &deviceRect, const QPointF &origin, const Rect &hole = Rect());
     std::unique_ptr<GLShader> glassShader(const QString &vertexFile, const QString &fragmentFile) const;
-    RectF glassOf(const EffectWindow *w, const LiquidGlassSkin &skin) const;
+    RectF glassOf(const EffectWindow *w, const BlurEffectData &data) const;
     void stepSkin(EffectWindow *w, BlurEffectData &data);
+    bool bubbles(EffectWindow *w) const;
+    void riseAsBubble(EffectWindow *w, BlurEffectData &data);
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
     std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
@@ -341,6 +374,9 @@ private:
         std::unique_ptr<GLShader> shader;
         int mvpMatrixLocation;
         OutlineLocations outline;
+        int frameLocation;
+        int frameRadiusLocation;
+        int bubbleLocation;
         int windowUnitLocation;
         int windowMatrixLocation;
         int areaLocation;
@@ -465,6 +501,9 @@ private:
         bool operator==(const Shape &) const = default;
     };
     Shape m_shape;
+    bool m_bubbles = true; // [Shape] bubble: windows KWin would slide in come up as bubbles instead
+    std::unordered_map<EffectWindow *, double> m_added; // s: when the windows not drawn yet came
+    std::unordered_map<EffectWindow *, EffectWindowDeletedRef> m_sinking; // closed windows, kept while they sink
     std::optional<LiquidGlassDrawn> m_drawn; // the glass blur() has just drawn
     LiquidGlassFollower m_lightX, m_lightY; // the light, trailing the pointer a little
     double m_lightTime = -1; // s: when it was there

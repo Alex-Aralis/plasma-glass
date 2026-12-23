@@ -76,6 +76,7 @@ Kirigami.ApplicationWindow {
         side.set(0);
         stir.set(0);
         followPointer.set(false);
+        bubble.set(true);
     }
 
     // one setting: a slider, its value, and a button back to its default
@@ -218,6 +219,18 @@ Kirigami.ApplicationWindow {
                 key: "Shape/merge"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
             }
             Hint { text: "Notifications next to each other run together as they come and move, and let go of each other as they settle. Run plasma-glass-test-notifications to see it." }
+            QQC2.Switch {
+                id: bubble
+                Kirigami.FormData.label: "Coming and going:"
+                text: "As a bubble"
+                Component.onCompleted: checked = String(store.value("Shape/bubble", "true")) === "true"
+                function set(on: bool): void {
+                    checked = on;
+                    window.put("Shape/bubble", on);
+                }
+                onToggled: set(checked)
+            }
+            Hint { text: "Notifications, KRunner, the launcher and the tray's popups swell out of a drop of glass, and sink back into one as they close. Off, they slide in from the screen's edge (and KRunner grows a little), as KWin has it." }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true

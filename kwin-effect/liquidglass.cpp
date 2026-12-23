@@ -160,6 +160,20 @@ static constexpr double s_neckRelease = 0.55;
 static constexpr double s_neckWidth = 0.3;
 // how far past the glass it's drawn while it moves (logical px): s_skinMost and more than half of s_neckReach
 static constexpr int s_shapeMargin = 24;
+// A bubble (LiquidGlassBubble): the drop it comes up as is this wide (its radius, logical px) and lies this far
+// below where it opens; how fast it opens across and up and down (1/s: critically damped) and how long it's a
+// drop before (s), all of it for this long at most (s); how far its sides swell on the way (logical px); how long
+// it takes to sink back (s), and what share of that to draw together; how small what's in the window is at first
+static constexpr double s_bubbleDrop = 15;
+static constexpr double s_bubbleRise = 22;
+static constexpr double s_bubbleWiden = 19;
+static constexpr double s_bubbleHeighten = 24;
+static constexpr double s_bubbleWait = 0.05;
+static constexpr double s_bubbleTime = 0.46;
+static constexpr double s_bubbleSwell = 7;
+static constexpr double s_bubbleSink = 0.27;
+static constexpr double s_bubbleDraw = 0.86;
+static constexpr double s_bubbleContent = 0.88;
 // how deep the style's hairline goes in from its frame's edge (logical px): that much follows the outline
 static constexpr double s_hairline = 2.5;
 
@@ -234,6 +248,97 @@ static double smoothStep(double a, double b, double x)
 {
     const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
     return t * t * (3 - 2 * t);
+}
+
+// How far a critically damped spring let go at 0 has come at t of `whole`, all the way by then
+static double springOpen(double t, double omega, double whole)
+{
+    const auto at = [omega](double t) {
+        return 1 - (1 + omega * t) * std::exp(-omega * t);
+    };
+    return std::clamp(at(std::clamp(t, 0.0, whole)) / at(whole), 0.0, 1.0);
+}
+
+// s of an animation, at the speed set for all of them
+static double paced(double s)
+{
+    return s * effects->animationTimeFactor();
+}
+
+QSizeF LiquidGlassBubble::open(double t) const
+{
+    const double pace = std::max(effects->animationTimeFactor(), 0.01);
+    const double on = (t - since) / pace;
+    switch (way) {
+    case Rising:
+        return QSizeF(springOpen(on - s_bubbleWait, s_bubbleWiden, s_bubbleTime - s_bubbleWait),
+                      springOpen(on - (1 - 0.4 * ahead) * s_bubbleWait, s_bubbleWiden + (s_bubbleHeighten - s_bubbleWiden) * ahead, s_bubbleTime - s_bubbleWait));
+    case Sinking: {
+        // it draws together slowly at first, and where it's wide, across sooner than up and down
+        const double u = std::clamp(on / (s_bubbleDraw * s_bubbleSink), 0.0, 1.0);
+        return QSizeF(from.width() * (1 - std::pow(u, 1.8)), from.height() * (1 - std::pow(u, 1.8 + 0.6 * ahead)));
+    }
+    default:
+        return QSizeF(1, 1);
+    }
+}
+
+RectF LiquidGlassBubble::box(const RectF &frame, double t) const
+{
+    if (way == Still) {
+        return frame;
+    }
+    const QSizeF open = this->open(t);
+    // the drop, whole inside the frame, which itself swells first and shrinks last
+    const double on = t - since;
+    const double size = way == Rising ? 0.35 + 0.65 * smoothStep(0, paced(1.6 * s_bubbleWait), on) : 1 - 0.6 * smoothStep(paced(0.7 * s_bubbleSink), paced(s_bubbleSink), on);
+    const double radius = size * std::min({s_bubbleDrop, frame.width() / 2, frame.height() / 2});
+    const double x = std::clamp(frame.x() + at.x() * frame.width(), frame.left() + radius, frame.right() - radius);
+    const double y = std::clamp(frame.y() + at.y() * frame.height() + s_bubbleRise, frame.top() + radius, frame.bottom() - radius);
+    const auto between = [](double a, double b, double t) {
+        return a + (b - a) * t;
+    };
+    return RectF(QPointF(between(x - radius, frame.left(), open.width()), between(y - radius, frame.top(), open.height())),
+                 QPointF(between(x + radius, frame.right(), open.width()), between(y + radius, frame.bottom(), open.height())));
+}
+
+double LiquidGlassBubble::shows(double t) const
+{
+    if (way == Still) {
+        return 1;
+    }
+    const QSizeF open = this->open(t);
+    return smoothStep(0.5, 0.95, std::min(open.width(), open.height()));
+}
+
+double LiquidGlassBubble::opacity(double t) const
+{
+    const double on = t - since;
+    switch (way) {
+    case Rising:
+        return smoothStep(0, paced(s_bubbleWait), on);
+    case Sinking:
+        return 1 - smoothStep(paced(0.78 * s_bubbleSink), paced(s_bubbleSink), on);
+    default:
+        return 1;
+    }
+}
+
+bool LiquidGlassBubble::over(double t) const
+{
+    return t - since >= paced(way == Sinking ? s_bubbleSink : s_bubbleTime);
+}
+
+// The corners a bubble's glass has in `box`: round while it's small, the frame's as it opens
+static BorderRadius bubbleCorners(const BorderRadius &frame, const RectF &box, const QSizeF &open, double soft)
+{
+    // (shaders/outline.glsl makes a radius of this a circle, at that softness)
+    const double round = std::min(box.width(), box.height()) / 2 * 0.292893 / (0.292893 + 0.05 * soft);
+    const double t = smoothStep(0.1, 1, std::min(open.width(), open.height()));
+    const auto corner = [&](double radius) {
+        return radius > 0 ? round + (radius - round) * t : 0;
+    };
+    return BorderRadius(corner(frame.topLeft()), corner(frame.topRight()), corner(frame.bottomRight()), corner(frame.bottomLeft()));
 }
 
 static QMatrix4x4 colorTransformMatrix(qreal saturation, qreal contrast)
@@ -382,6 +487,9 @@ LiquidGlassEffect::LiquidGlassEffect()
     } else {
         m_windowPass.mvpMatrixLocation = m_windowPass.shader->uniformLocation("modelViewProjectionMatrix");
         m_windowPass.outline.find(m_windowPass.shader.get());
+        m_windowPass.frameLocation = m_windowPass.shader->uniformLocation("frame");
+        m_windowPass.frameRadiusLocation = m_windowPass.shader->uniformLocation("frameRadius");
+        m_windowPass.bubbleLocation = m_windowPass.shader->uniformLocation("bubble");
         m_windowPass.windowUnitLocation = m_windowPass.shader->uniformLocation("windowUnit");
         m_windowPass.windowMatrixLocation = m_windowPass.shader->uniformLocation("windowMatrix");
         m_windowPass.areaLocation = m_windowPass.shader->uniformLocation("area");
@@ -501,6 +609,10 @@ LiquidGlassEffect::LiquidGlassEffect()
     waylandServer()->backgroundEffectManager()->addBlurCapability();
 
     connect(effects, &EffectsHandler::windowAdded, this, &LiquidGlassEffect::slotWindowAdded);
+    connect(effects, &EffectsHandler::windowAdded, this, [this](EffectWindow *w) {
+        m_added[w] = monotonicNow();
+    });
+    connect(effects, &EffectsHandler::windowClosed, this, &LiquidGlassEffect::slotWindowClosed);
     connect(effects, &EffectsHandler::windowDeleted, this, &LiquidGlassEffect::slotWindowDeleted);
     input()->installInputEventSpy(this);
     connect(effects, &EffectsHandler::viewRemoved, this, &LiquidGlassEffect::slotViewRemoved);
@@ -544,6 +656,8 @@ LiquidGlassEffect::LiquidGlassEffect()
 
 LiquidGlassEffect::~LiquidGlassEffect()
 {
+    // the closed windows still sinking go now, while what they leave here is still there to be cleared away
+    std::exchange(m_sinking, {}).clear();
     if (!m_plasmarc.isEmpty()) {
         KDirWatch::self()->removeFile(m_plasmarc);
         KDirWatch::self()->removeFile(m_glassrc);
@@ -642,6 +756,7 @@ void LiquidGlassEffect::loadLiquidGlassSettings()
     shape.soft = std::clamp(shapeGroup.readEntry("soft", shape.soft), 0.0, 1.0);
     shape.stretch = std::clamp(shapeGroup.readEntry("stretch", shape.stretch), 0.0, 1.5);
     shape.merge = std::clamp(shapeGroup.readEntry("merge", shape.merge), 0.0, 1.0);
+    m_bubbles = shapeGroup.readEntry("bubble", true);
 
     if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost || rimLight != m_rimLight || shape != m_shape) {
         m_rimLight = rimLight;
@@ -849,8 +964,115 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     updateBlurRegion(w);
 }
 
+// Whether a window comes and goes as a bubble: those KWin slides in from the screen's edge (notifications' popups,
+// and what asks for it: the launcher's and the tray's), and KRunner's, which it slides or scales, by where that's
+// set to show. Not panels: they only hide behind the edge
+bool LiquidGlassEffect::bubbles(EffectWindow *w) const
+{
+    if (w->isDock()) {
+        return false;
+    }
+    if (isPopup(w) || w->windowClass().contains(QLatin1String("krunner"))) {
+        return true;
+    }
+    if (const SurfaceInterface *surface = w->surface()) {
+        return surface->slideOnShowHide() != nullptr;
+    }
+    const QWindow *internal = w->internalWindow();
+    return internal && internal->property("kwin_slide").isValid();
+}
+
+// A window that's just come, about to be drawn for the first time: it comes up as a bubble, if it's glass
+void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
+{
+    if (!m_bubbles || !(m_liquidGlass || m_frosted) || !m_windowPass.shader || effects->animationTimeFactor() <= 0
+        || effects->activeFullScreenEffect() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity() || !bubbles(w)) {
+        return;
+    }
+    const RegionF region = blurRegion(w);
+    const RectF frame = region.boundingRect().translated(w->pos());
+    if (frame.isEmpty() || liquidGlassCorners(region, region.boundingRect()).isNull()) {
+        return;
+    }
+    LiquidGlassBubble &bubble = data.bubble;
+    bubble.way = LiquidGlassBubble::Rising;
+    bubble.since = m_frameTime;
+    bubble.bubbles = true;
+    // KWin's other effects leave a window that's taken alone (its scale effect; the sliding ones don't ask)
+    w->setData(WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    w->setData(WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
+    bubble.at = QPointF(0.5, 0.5);
+    bubble.ahead = std::clamp(frame.width() / frame.height() - 1, 0.0, 1.0);
+    const RectF screen = w->screen()->geometryF();
+    // (as KWin's slidingnotifications effect has it)
+    bubble.sideways = isPopup(w) && !(frame.left() < screen.center().x() && screen.center().x() < frame.right());
+    if (w->isAppletPopup()) {
+        // out of its panel: where the pointer opened it, if it did
+        const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
+        const int side = std::min_element(gaps, gaps + 4) - gaps;
+        const QPointF pointer = effects->cursorPos();
+        const double x = (pointer.x() - frame.left()) / frame.width(), y = (pointer.y() - frame.top()) / frame.height();
+        const bool upright = frame.bottom() + 120 > screen.bottom() || frame.top() - 120 < screen.top();
+        if (upright && (side == 1 || side == 3 || frame.width() < screen.width() / 2)) {
+            const bool below = gaps[3] < gaps[1];
+            const bool near = x > -0.2 && x < 1.2 && std::abs(pointer.y() - (below ? frame.bottom() : frame.top())) < 120;
+            bubble.at = QPointF(near ? std::clamp(x, 0.0, 1.0) : 0.5, below ? 1 : 0);
+        } else {
+            const bool right = gaps[2] < gaps[0];
+            const bool near = y > -0.2 && y < 1.2 && std::abs(pointer.x() - (right ? frame.right() : frame.left())) < 120;
+            bubble.at = QPointF(right ? 1 : 0, near ? std::clamp(y, 0.0, 1.0) : 0.5);
+        }
+    }
+}
+
+void LiquidGlassEffect::slotWindowClosed(EffectWindow *w)
+{
+    m_added.erase(w);
+    const auto it = m_windows.find(w);
+    if (it == m_windows.end() || !it->second.bubble.bubbles || !it->second.windowTexture) {
+        return;
+    }
+    LiquidGlassBubble &bubble = it->second.bubble;
+    if (!m_bubbles || effects->animationTimeFactor() <= 0 || effects->activeFullScreenEffect() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
+        return;
+    }
+    const double now = monotonicNow();
+    bubble.from = bubble.open(now);
+    bubble.way = LiquidGlassBubble::Sinking;
+    bubble.since = now;
+    m_sinking[w] = EffectWindowDeletedRef(w);
+    // over what gets the focus now: a full-screen window would cover it at once
+    effects->setElevatedWindow(w, true);
+    w->addRepaintFull();
+}
+
+void LiquidGlassEffect::postPaintScreen()
+{
+    const double now = monotonicNow();
+    std::vector<EffectWindowDeletedRef> sunk; // letting go of a window deletes it, and its data here
+    for (auto &[w, data] : m_windows) {
+        if (data.bubble.way == LiquidGlassBubble::Still) {
+            continue;
+        }
+        w->addRepaintFull();
+        effects->addRepaint(w->expandedGeometry());
+        if (!data.bubble.over(now)) {
+            continue;
+        }
+        if (data.bubble.way == LiquidGlassBubble::Rising) {
+            data.bubble.way = LiquidGlassBubble::Still;
+        } else if (const auto held = m_sinking.find(w); held != m_sinking.end()) {
+            sunk.push_back(held->second);
+            m_sinking.erase(held);
+        }
+    }
+    sunk.clear();
+    effects->postPaintScreen();
+}
+
 void LiquidGlassEffect::slotWindowDeleted(EffectWindow *w)
 {
+    m_added.erase(w);
     if (w == m_clickWindow) {
         m_clickWindow = nullptr;
     }
@@ -1131,6 +1353,16 @@ void LiquidGlassEffect::prePaintScreen(ScreenPrePaintData &data)
     effects->prePaintScreen(data);
 }
 
+void LiquidGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
+{
+    if (const auto it = m_windows.find(w); it != m_windows.end() && it->second.bubble.way != LiquidGlassBubble::Still) {
+        // or a closed window that has given up its contents wouldn't be painted at all: there's nothing to it now
+        // (what it looked like is in windowTexture)
+        data.setTransformed();
+    }
+    effects->prePaintWindow(view, w, data);
+}
+
 bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
 {
     if (effects->activeFullScreenEffect() && !w->data(WindowForceBlurRole).toBool()) {
@@ -1139,6 +1371,10 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
 
     if (w->isDesktop()) {
         return false;
+    }
+
+    if (const auto it = m_windows.find(const_cast<EffectWindow *>(w)); it != m_windows.end() && it->second.bubble.way != LiquidGlassBubble::Still) {
+        return true;
     }
 
     bool scaled = !qFuzzyCompare(data.xScale(), 1.0) && !qFuzzyCompare(data.yScale(), 1.0);
@@ -1153,6 +1389,25 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
 
 void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)
 {
+    if (const auto it = m_windows.find(w); it != m_windows.end()) {
+        LiquidGlassBubble &bubble = it->second.bubble;
+        if (const auto added = m_added.find(w); added != m_added.end()) {
+            if (monotonicNow() - added->second < 1) {
+                riseAsBubble(w, it->second);
+            }
+            m_added.erase(added);
+        }
+        if (bubble.way != LiquidGlassBubble::Still) {
+            // where KWin is sliding it from doesn't matter, only where it's making room for other popups
+            data.setXScale(1);
+            data.setYScale(1);
+            data.setXTranslation(0);
+            if (!bubble.sideways) {
+                data.setYTranslation(0);
+            }
+            data.setOpacity(bubble.opacity(m_frameTime));
+        }
+    }
     m_drawn.reset();
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
     const std::optional<LiquidGlassDrawn> drawn = std::exchange(m_drawn, std::nullopt);
@@ -1179,10 +1434,10 @@ QPointF LiquidGlassSkin::shiftAt(double t) const
     return QPointF(on.x() * shift.x() > 0 ? on.x() : 0, on.y() * shift.y() > 0 ? on.y() : 0);
 }
 
-// Where a window's glass is: the box its blur region fills
-RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const LiquidGlassSkin &skin) const
+// Where a window's glass is: the box its blur region fills, or as much of it as the bubble it comes up as
+RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const BlurEffectData &data) const
 {
-    return blurRegion(const_cast<EffectWindow *>(w)).boundingRect().translated(w->pos() + skin.shiftAt(m_frameTime));
+    return data.bubble.box(blurRegion(const_cast<EffectWindow *>(w)).boundingRect().translated(w->pos() + data.skin.shiftAt(m_frameTime)), m_frameTime);
 }
 
 // Takes a glass's edges on to the frame being painted. Each is a mass on a spring to where it belongs, damped
@@ -1190,18 +1445,19 @@ RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const LiquidGlassSkin &s
 void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
 {
     LiquidGlassSkin &skin = data.skin;
-    const RectF glass = glassOf(w, skin);
+    const RectF glass = glassOf(w, data);
     if (skin.time >= m_frameTime) {
         return; // it's there already
     }
     const double at[] = {glass.left(), glass.top(), glass.right(), glass.bottom()};
     const bool popup = isPopup(w);
     const bool first = skin.time < 0;
+    const bool bubble = data.bubble.way != LiquidGlassBubble::Still;
     // docks and tooltips keep still: the one is always there, the others come and go all the time
     const bool elastic = m_shape.stretch > 0 && !w->isDock() && !w->isTooltip();
     if (first) {
         // it appears drawn together, and springs open
-        const double in = std::min(s_skinBorn, 0.12 * std::min(glass.width(), glass.height()));
+        const double in = bubble ? 0 : std::min(s_skinBorn, 0.12 * std::min(glass.width(), glass.height()));
         for (int i = 0; i < 4; ++i) {
             const double from = at[i] + (i < 2 ? in : -in);
             skin.edges[i] = {elastic ? from : at[i], 0};
@@ -1213,14 +1469,14 @@ void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
     // after a pause (nothing was drawn, so nothing moved) it carries on from now
     const double span = first ? 0 : std::min(m_frameTime - skin.time, 1.0 / 30);
     const double was[] = {skin.glass.left(), skin.glass.top(), skin.glass.right(), skin.glass.bottom()};
-    skin.live = false;
+    skin.live = bubble;
     float *const pull[] = {&skin.pull[0], &skin.pull[1], &skin.pull[2], &skin.pull[3]};
     float *const bulge[] = {&skin.bulge[0], &skin.bulge[1], &skin.bulge[2], &skin.bulge[3]};
     for (int axis = 0; axis < 2 && span > 0; ++axis) {
         // while it grows or shrinks, what it shows reaches to its very edge (KRunner's results, unfolding):
         // nothing there to stretch. The edges only ring once it has its size
         const double grows = std::abs((at[axis + 2] - at[axis]) - (was[axis + 2] - was[axis])) / span;
-        skin.held[axis] = std::clamp(skin.held[axis] + (grows > 20 ? span / 0.03 : -span / 0.12), 0.0, 1.0);
+        skin.held[axis] = std::clamp(skin.held[axis] + (grows > 20 && !bubble ? span / 0.03 : -span / 0.12), 0.0, 1.0);
     }
     const int steps = std::max(1, int(std::ceil(span * 960)));
     const double dt = span / steps;
@@ -1255,9 +1511,17 @@ void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
         };
         // on thin glass, as much less
         const double room = std::min(1.0, std::min(glass.width(), glass.height()) / 90) * (1 - smoothStep(0, 1, skin.held[i % 2]));
-        const double ends = 0.6 * drawn(edge) * room;
+        double ends = 0.6 * drawn(edge) * room;
+        double more = 0.7 * drawn(middle) * room - 0.5 * ends;
+        if (data.bubble.way == LiquidGlassBubble::Rising) {
+            // a bubble is pressed from within: no edge of it trails inward, and its sides swell until it's open
+            const QSizeF open = data.bubble.open(m_frameTime);
+            const double opened = std::min(open.width(), open.height()), firm = smoothStep(0.9, 1, opened);
+            ends = ends < 0 ? ends * firm : ends;
+            more = (more < 0 ? more * firm : more) + m_shape.stretch * s_bubbleSwell * smoothStep(0, 0.25, opened) * (1 - opened) * room;
+        }
         *pull[i] = ends;
-        *bulge[i] = 0.7 * drawn(middle) * room - 0.5 * ends;
+        *bulge[i] = more;
     }
     if (!skin.live) {
         skin.pull = skin.bulge = QVector4D();
@@ -1380,6 +1644,13 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     const QPointF corner = deviceRect.topLeft() - deviceBackground.topLeft();
     shader->setUniform(m_windowPass.mvpMatrixLocation, projectionMatrix);
     m_windowPass.outline.set(shader, drawn.outline, drawn.outline.nexts);
+    const LiquidGlassBubble &bubble = info.bubble;
+    const QSizeF open = bubble.open(m_frameTime);
+    const double opened = std::min(open.width(), open.height());
+    shader->setUniform(m_windowPass.frameLocation, drawn.frame);
+    shader->setUniform(m_windowPass.frameRadiusLocation, drawn.frameCorners);
+    shader->setUniform(m_windowPass.bubbleLocation, QVector4D(bubble.way == LiquidGlassBubble::Still ? 0 : 1, bubble.shows(m_frameTime),
+                                                              s_bubbleContent + (1 - s_bubbleContent) * opened, opened));
     shader->setUniform(m_windowPass.joinedLocation, int(drawn.outline.joined));
     shader->setUniform(m_windowPass.windowUnitLocation, 0);
     shader->setUniform(m_windowPass.windowMatrixLocation, info.windowTexture->matrix(NormalizedCoordinates));
@@ -2022,13 +2293,17 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
     }
 
     const auto opacity = w->opacity() * data.opacity();
-    const RectF glass = blurShape.boundingRect();
-    const Rect glassRect = glass.rounded();
+    const RectF frame = blurShape.boundingRect();
+    const Rect frameRect = frame.rounded();
+    // while it's a bubble the glass is only part of that
+    const LiquidGlassBubble &bubble = blurInfo.bubble;
+    const bool bubbling = liquidGlass && bubble.way != LiquidGlassBubble::Still;
+    const RectF glass = bubbling ? bubble.box(frame, m_frameTime) : frame;
     // The glass has a shape of its own: the window is drawn into a texture and bent to it (drawShaped()). While
     // that moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
     // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
     // the screen's edge: there's nothing to fetch.
-    const bool shaped = liquidGlass && !bevelCorners.isNull() && m_windowPass.shader && m_shape != Shape{0, 0, 0}
+    const bool shaped = liquidGlass && !bevelCorners.isNull() && m_windowPass.shader && (bubbling || m_shape != Shape{0, 0, 0})
         && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
     struct NextGlass
     {
@@ -2041,7 +2316,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         double joined; // 0..1
     };
     QList<NextGlass> nextTo;
-    Rect backgroundRect = glassRect;
+    Rect backgroundRect = frameRect;
     if (shaped) {
         blurInfo.corners = bevelCorners;
         LiquidGlassSkin &skin = blurInfo.skin;
@@ -2065,7 +2340,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
                     continue;
                 }
                 stepSkin(other, info);
-                const RectF next = glassOf(other, info.skin);
+                const RectF next = glassOf(other, info);
                 const double apartX = std::max(next.left() - glass.right(), glass.left() - next.right());
                 const double apartY = std::max(next.top() - glass.bottom(), glass.top() - next.bottom());
                 const double gap = std::max(apartX, apartY), facing = -std::min(apartX, apartY);
@@ -2073,8 +2348,9 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
                     continue;
                 }
                 // as far as both are there to be seen: they fade in as they come
+                const double theirs = info.bubble.way == LiquidGlassBubble::Still ? info.skin.opacity : other->opacity() * info.bubble.opacity(m_frameTime);
                 const double joined = m_shape.merge * smoothStep(0, 1, std::max(skin.sticky, info.skin.sticky))
-                    * smoothStep(0.3, 1, std::min(skin.opacity, info.skin.opacity));
+                    * smoothStep(0.3, 1, std::min(skin.opacity, theirs));
                 nextTo.append(NextGlass{other, &info, next, gap, facing, apartX > apartY, joined});
                 if (joined > 0) {
                     reaches = true;
@@ -2084,12 +2360,12 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         }
         if (reaches) {
             w->addRepaintFull();
-            Rect reach = glassRect.adjusted(-s_shapeMargin, -s_shapeMargin, s_shapeMargin, s_shapeMargin);
+            Rect reach = frameRect.adjusted(-s_shapeMargin, -s_shapeMargin, s_shapeMargin, s_shapeMargin);
             if (const LogicalOutput *output = w->screen()) {
                 reach = reach.intersected(output->geometryF().rounded());
             }
             if (!reach.isEmpty() && (deviceRegion == Region::infinite() || deviceRegion.contains(viewport.mapToDeviceCoordinates(reach).rounded()))) {
-                backgroundRect = reach.united(glassRect); // it may be partly off the screen itself, sliding in
+                backgroundRect = reach.united(frameRect); // it may be partly off the screen itself, sliding in
             }
         }
     }
@@ -2111,23 +2387,31 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             bevel.setY(bevel.y() * thin / bevel.x());
             bevel.setX(thin);
         }
-        const auto boxOf = [&](const Rect &rect, float left, float top, float right, float bottom) {
-            const Rect box = rect.scaled(scale).rounded().translated(-scaledBackgroundRect.topLeft());
+        const auto boxOf = [&](const RectF &rect, bool still, float left, float top, float right, float bottom) {
+            // (a bubble's would jitter, rounded)
+            const RectF box = (still ? RectF(rect.rounded()).scaled(scale).rounded() : rect.scaled(scale)).translated(-QPointF(scaledBackgroundRect.topLeft()));
             return QVector4D(box.x() + (box.width() + right - left) / 2, box.y() + (box.height() + bottom - top) / 2,
                              (box.width() + left + right) / 2, (box.height() + top + bottom) / 2);
         };
         // Where it meets the screen's edge (a docked panel), the glass runs on past it: the outline is moved
         // out beyond the bevel there, so the bevel only shows along the edges that face the screen
-        float left = 0, top = 0, right = 0, bottom = 0;
-        if (const LogicalOutput *output = w->screen()) {
-            const RectF screen = output->geometryF();
-            const float out = (bevel.x() + 1) * scale;
-            left = glass.left() <= screen.left() + 0.5 ? out : 0;
-            top = glass.top() <= screen.top() + 0.5 ? out : 0;
-            right = glass.right() >= screen.right() - 0.5 ? out : 0;
-            bottom = glass.bottom() >= screen.bottom() - 0.5 ? out : 0;
-        }
-        outline.own = {boxOf(glassRect, left, top, right, bottom), bevelCorners.scaled(scale).toVector(), QVector4D(), QVector4D()};
+        const auto ownBox = [&](const RectF &rect, bool still) {
+            float left = 0, top = 0, right = 0, bottom = 0;
+            if (const LogicalOutput *output = w->screen()) {
+                const RectF screen = output->geometryF();
+                const float out = (bevel.x() + 1) * scale;
+                left = rect.left() <= screen.left() + 0.5 ? out : 0;
+                top = rect.top() <= screen.top() + 0.5 ? out : 0;
+                right = rect.right() >= screen.right() - 0.5 ? out : 0;
+                bottom = rect.bottom() >= screen.bottom() - 0.5 ? out : 0;
+            }
+            return boxOf(rect, still, left, top, right, bottom);
+        };
+        const auto cornersOf = [&](const LiquidGlassBubble &bubble, const BorderRadius &corners, const RectF &box) {
+            return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble.open(m_frameTime), m_shape.soft)).scaled(scale).toVector();
+        };
+        const QVector4D frameBox = ownBox(frame, true), frameCorners = bevelCorners.scaled(scale).toVector();
+        outline.own = {bubbling ? ownBox(glass, false) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
         if (shaped) {
             outline.soft = m_shape.soft;
             outline.own.pull = blurInfo.skin.pull * scale;
@@ -2139,14 +2423,14 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             const LiquidGlassSkin &skin = n.info->skin;
             const double middle = n.sideways ? (std::max(glass.top(), n.glass.top()) + std::min(glass.bottom(), n.glass.bottom())) / 2 - backgroundRect.y()
                                              : (std::max(glass.left(), n.glass.left()) + std::min(glass.right(), n.glass.right())) / 2 - backgroundRect.x();
-            outline.next[i] = {boxOf(n.glass.rounded(), 0, 0, 0, 0), n.info->corners.scaled(scale).toVector(), skin.pull * scale, skin.bulge * scale};
+            outline.next[i] = {boxOf(n.glass, n.info->bubble.way == LiquidGlassBubble::Still, 0, 0, 0, 0), cornersOf(n.info->bubble, n.info->corners, n.glass), skin.pull * scale, skin.bulge * scale};
             // halfway between them they meet once it's twice the gap
             outline.neck[i] = QVector4D(n.joined * (2 * n.gap + 24) * scale, middle * scale, s_neckWidth * n.facing * scale, n.sideways ? 1 : 0);
             outline.share[i] = w < n.window ? 0.01 : -0.01;
         }
         // the window goes over it, and then the light on its rim (drawWindow()); a docked panel has no rim
         const bool rim = m_rimPass.shader && m_rimLight.strength > 0 && !bevelCorners.isNull();
-        m_drawn = LiquidGlassDrawn{&blurInfo, glass, backgroundRect, scaledBackgroundRect, outline, float(opacity), QVector2D(), shaped, rim};
+        m_drawn = LiquidGlassDrawn{&blurInfo, glass, backgroundRect, scaledBackgroundRect, outline, float(opacity), QVector2D(), shaped, frameBox, frameCorners, rim};
         if (!rim) {
             blurInfo.litFrom.reset();
         }
@@ -2601,7 +2885,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         ShaderManager::instance()->popShader();
     }
 
-    if (m_noiseStrength > 0) {
+    if (m_noiseStrength > 0 && !bubbling) {
         // Apply an additive noise onto the blurred image. The noise is useful to mask banding
         // artifacts, which often happens due to the smooth color transitions in the blurred image.
 

@@ -182,6 +182,11 @@ JS
             sleep "${QUERY2_AT:-2}"; qdbus6 org.kde.krunner /App org.kde.krunner.App.query "$QUERY2"
         fi
         if [ -n "${HOVER_INPUT:-}" ]; then "$FAKEINPUT" <"$HOVER_INPUT" & fi  # pointer moves while recording
+        last=0
+        for at in ${TOGGLE_AT:-}; do  # record.sh's TOGGLE_AT: KRunner closes and opens then
+            sleep "$(awk "BEGIN{print $at - $last}")"; last=$at
+            qdbus6 org.kde.krunner /App org.kde.krunner.App.toggleDisplay
+        done
         wait $REC
         ;;
     settings)

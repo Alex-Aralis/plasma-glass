@@ -502,6 +502,21 @@ change different files), and each repo's check applies the other's installed pat
     single runs by more). Five outlines per pixel for the bevel's slope cost more than the shape did; the screen
     derivatives of one do.
   - `SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify` records popups coming, joining and going.
+- **Popups come up as bubbles** (2026-12-23, the user: "Instead of having elements slide in from off screen have
+  them bubble up from out of the viewport"): `LiquidGlassBubble`, a drop at the window's middle (an applet's popup:
+  at its panel's edge, where the pointer is) that opens to the frame, and back as it closes. Only the outline's box
+  changes (`box()`); `window.frag`'s `bubbleAt()` fills it with the frame's tint and shows the contents as it opens.
+  - Two KWin effects slide these windows, slidingpopups and slidingnotifications, and neither asks whether another
+    effect has grabbed one. They run before this effect's `drawWindow()`, so it just drops their translation and
+    opacity there; a popup making room for others (up or down) keeps its own. KRunner isn't slid when it floats:
+    the scale effect does that one, and it does leave a grabbed window alone.
+  - A closed window is held by a reference (`m_sinking`) till it has sunk. It's drawn from `windowTexture`: KRunner's
+    is empty by then, and KWin would cull it unless it's marked transformed (`prePaintWindow()`). It's also raised,
+    or a full-screen window that gets the focus covers it at once (the preview's wallpaper is one).
+  - The glass beneath a rising one works out its box and opacity for the same frame, not the last one's: a frame off,
+    the two halves of the neck don't meet.
+  - `POPUP=kickoff POPUP_AT="1 2.6" tools/preview/panel.sh OUT.mp4` records the launcher,
+    `TOGGLE_AT="0.8 2.2" tools/preview/record.sh OUT.mp4 ""` KRunner.
 - **Liquid Glass Tuning showed the defaults, not the saved settings, whenever it opened** (until 2026-12-23):
   its bindings read `store.value()` before `Settings.location` was set. Every control reads its value in
   `Component.onCompleted` now.

@@ -5,7 +5,8 @@
 # SECONDS_CAPTURED: how long (default 6). QUERY2: a second query, QUERY2_AT s in (default 2), to record
 # the results changing or unfolding (QUERY "" or one with no results starts it folded away). The lossless
 # capture stays next to OUT as OUT.mkv, for cuts and side-by-sides. KRUNNER, KRUNNER_ENV and KWIN_ENV as
-# in unfold.sh; STYLE, WALLPAPER, ... in common.sh.
+# in unfold.sh; STYLE, WALLPAPER, ... in common.sh. TOGGLE_AT="S S...": KRunner closes and opens in turn at
+# those seconds in.
 # The virtual screen runs at 120 Hz (REFRESH, mHz), so each of the video's 60 frames a second shows
 # KRunner as it was at most 8 ms before; at scale 1, since that mode is WIDTH x HEIGHT device pixels.
 set -eu
@@ -30,7 +31,7 @@ fi
 kwriteconfig6 --file "$WORK/cfg/krunnerrc" --group General --key FloatingCenterX 0.5
 kwriteconfig6 --file "$WORK/cfg/krunnerrc" --group General --key FloatingTop "${TOP:-0.2}"
 export KRUNNER_ENV="KRUNNER_BUSY_DEMO=${BUSY:-1} ${KRUNNER_ENV:-}" KWIN_ENV="${KWIN_ENV:-}" \
-    REFRESH="${REFRESH:-120000}" SECONDS_CAPTURED="${SECONDS_CAPTURED:-6}"
+    REFRESH="${REFRESH:-120000}" SECONDS_CAPTURED="${SECONDS_CAPTURED:-6}" TOGGLE_AT="${TOGGLE_AT:-}"
 rm -f "$WORK/record.mkv"
 run_session record "$QUERY"
 cat "$WORK/grab.log"

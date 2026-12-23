@@ -7,10 +7,17 @@
 // Along that outline its own frame's edge shows, a hairline deep, and outside it the frame's shadow. What's
 // further in stays where the window drew it, so text is never bent: the outline cuts it off, or where the glass
 // reaches past the frame, the tint just inside the frame's edge goes on.
+//
+// While it comes up as a bubble, or sinks back into one, the glass is only part of the frame: the frame's edge
+// runs round the bubble, its tint fills it, and what's in the window grows with it and shows as it opens.
 
 uniform sampler2D windowUnit;
 uniform mat4 windowMatrix; // from 0..1 across the window with its shadow to texture coordinates
 uniform vec4 area;         // the window with its shadow: top left and size
+uniform vec4 frame;        // the frame the window drew: centre and half size, and its corners (the glass fills it,
+uniform vec4 frameRadius;  // but while it's a bubble)
+uniform vec4 bubble;       // whether it's one now (0 or 1); how much of what's in the window shows; how big that
+                           // is; and how far it has opened (0..1)
 uniform float hairline;    // how deep the frame's own edge is (px)
 uniform bool joined;       // it runs together with the glass next to it now
 uniform float opacity;
@@ -22,7 +29,40 @@ out vec4 fragColor;
 
 float drawn(vec2 at)
 {
-    return sdfRoundedBox(at, box.xy, box.zw, cornerRadius);
+    return sdfRoundedBox(at, frame.xy, frame.zw, frameRadius);
+}
+
+vec4 windowAt(vec2 at)
+{
+    vec2 uv = (at - area.xy) / area.zw;
+    return texture(windowUnit, (windowMatrix * vec4(uv, 0.0, 1.0)).xy);
+}
+
+// The bubble at px `at`, f px outside its outline
+vec4 bubbleAt(vec2 at, float f)
+{
+    float r = max(max(frameRadius.x, frameRadius.y), max(frameRadius.z, frameRadius.w));
+    vec2 inside = at - box.xy;
+    // what's in the window, about the bubble's middle; and the frame's tint, as it is beside that
+    vec2 from = frame.xy + inside / bubble.z;
+    float reach = max(frame.w - r - 1.0, 0.0);
+    vec4 color = windowAt(vec2(frame.x - frame.z + 3.0 * hairline, clamp(from.y, frame.y - reach, frame.y + reach)));
+    if (bubble.y > 0.0) {
+        // (fading towards the bubble's edge while that cuts through it)
+        float clear = smoothstep(hairline, 2.0 * hairline, -drawn(from)) * smoothstep(0.0, hairline * (1.0 + 40.0 * (1.0 - bubble.w)), -f - hairline);
+        color = mix(color, windowAt(from), bubble.y * clear);
+    }
+    float edge = 1.0 - smoothstep(hairline, 2.0 * hairline, -f);
+    if (edge > 0.0) {
+        // the frame's edge, from the same side of it: as deep as here, or out in its shadow, which a drop has
+        // little of yet
+        vec2 p = inside / box.zw * frame.zw;
+        vec2 q = abs(p) - frame.zw + r;
+        vec2 out2 = (min(q.x, q.y) > 0.0 ? normalize(q) : q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * sign(p);
+        vec4 rim = windowAt(frame.xy + p + out2 * (f - drawn(frame.xy + p)));
+        color = mix(color, rim * mix(1.0, bubble.w, clamp(0.5 + f, 0.0, 1.0)), edge);
+    }
+    return color;
 }
 
 void main(void)
@@ -40,14 +80,19 @@ void main(void)
         }
         f = ownShape(vertex);
     }
-    // both px outside: where the frame's edge is, and which depth of it is to show here
-    float show = mix(f, min(d, -hairline), smoothstep(hairline, 2.0 * hairline, -f));
-    vec2 at = vertex;
-    if (abs(show - d) > 0.01) {
-        at += g / max(length(g), 1e-4) * (show - d);
+    vec4 color;
+    if (bubble.x > 0.5) {
+        color = bubbleAt(vertex, f);
+    } else {
+        // both px outside: where the frame's edge is, and which depth of it is to show here
+        float show = mix(f, min(d, -hairline), smoothstep(hairline, 2.0 * hairline, -f));
+        vec2 at = vertex;
+        if (abs(show - d) > 0.01) {
+            at += g / max(length(g), 1e-4) * (show - d);
+        }
+        color = windowAt(at);
     }
-    vec2 uv = (at - area.xy) / area.zw;
-    vec4 color = texture(windowUnit, (windowMatrix * vec4(uv, 0.0, 1.0)).xy) * cover * opacity;
+    color *= cover * opacity;
     color.rgb *= brightness;
     fragColor = nitsToDestinationEncoding(sourceEncodingToNitsInDestinationColorspace(color));
 }
