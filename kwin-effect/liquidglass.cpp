@@ -20,6 +20,7 @@
 #include <QCoreApplication>
 
 #include "core/output.h"
+#include "core/pixelgrid.h"
 #include "core/renderbackend.h"
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
@@ -45,6 +46,7 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QFile>
 #include <QGuiApplication>
 #include <QMatrix4x4>
 #include <QScreen>
@@ -141,6 +143,25 @@ static constexpr double s_lightNear = 80;
 static constexpr double s_rimBand = 7;
 static constexpr double s_rimLine = 0.9;
 static constexpr double s_rimGlow = 0.2;
+// The glass's own outline (shaders/outline.glsl, window.frag). How far an edge is drawn from where it belongs
+// at most (logical px), with [Shape] stretch 1; how fast an edge springs back and its middle does (1/s), and
+// how much of that is damped (1: no overshoot); how far in the edges start as a glass appears. Popups up to
+// this far apart join (the shadow, 40 px, is as far as a window may draw), for this long after one appears
+// or moves (s), and let go over this long (s); half the neck's width, of how wide they face each other.
+static constexpr double s_skinMost = 14;
+static constexpr double s_skinEdge = 21;
+static constexpr double s_skinEdgeDamping = 0.42;
+static constexpr double s_skinMiddle = 15;
+static constexpr double s_skinMiddleDamping = 0.3;
+static constexpr double s_skinBorn = 11;
+static constexpr double s_neckReach = 36;
+static constexpr double s_neckHold = 0.12;
+static constexpr double s_neckRelease = 0.55;
+static constexpr double s_neckWidth = 0.3;
+// how far past the glass it's drawn while it moves (logical px): s_skinMost and more than half of s_neckReach
+static constexpr int s_shapeMargin = 24;
+// how deep the style's hairline goes in from its frame's edge (logical px): that much follows the outline
+static constexpr double s_hairline = 2.5;
 
 // The corners a Liquid Glass frame rounds off a blur shape, by their radii (none: it's not one). A quarter
 // circle of radius r leaves r² (1 - π/4) of the square it's in out of the shape, so what the shape leaves
@@ -203,6 +224,12 @@ static FILE *clickLog()
     return log;
 }
 
+// A notification's popup: they come and go beside each other
+static bool isPopup(const EffectWindow *w)
+{
+    return w->isNotification() || w->isCriticalNotification();
+}
+
 static double smoothStep(double a, double b, double x)
 {
     const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
@@ -235,6 +262,52 @@ static QMatrix4x4 colorTransformMatrix(qreal saturation, qreal contrast)
     }
 
     return contrastMatrix * saturationMatrix;
+}
+
+// A shader of the glass, with shaders/outline.glsl pasted in (KWin's own #include only finds KWin's files)
+std::unique_ptr<GLShader> LiquidGlassEffect::glassShader(const QString &vertexFile, const QString &fragmentFile) const
+{
+    const auto read = [](const QString &name) {
+        QFile file(QStringLiteral(PLASMA_GLASS_SHADERS) + name);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const QByteArray vertex = read(vertexFile), outline = read(QStringLiteral("outline.glsl"));
+    QByteArray fragment = read(fragmentFile);
+    if (vertex.isEmpty() || outline.isEmpty() || fragment.isEmpty()) {
+        return nullptr;
+    }
+    fragment.replace("#include \"outline.glsl\"", outline);
+    return ShaderManager::instance()->generateCustomShader(ShaderTrait::MapTexture, vertex, fragment);
+}
+
+void LiquidGlassEffect::OutlineLocations::find(GLShader *shader)
+{
+    own = {shader->uniformLocation("box"), shader->uniformLocation("cornerRadius"), shader->uniformLocation("pull"), shader->uniformLocation("bulge")};
+    next[0] = {shader->uniformLocation("nextBox[0]"), shader->uniformLocation("nextRadius[0]"), shader->uniformLocation("nextPull[0]"), shader->uniformLocation("nextBulge[0]")};
+    next[1] = {shader->uniformLocation("nextBox[1]"), shader->uniformLocation("nextRadius[1]"), shader->uniformLocation("nextPull[1]"), shader->uniformLocation("nextBulge[1]")};
+    neck[0] = shader->uniformLocation("neck[0]");
+    neck[1] = shader->uniformLocation("neck[1]");
+    soft = shader->uniformLocation("soft");
+    nexts = shader->uniformLocation("nexts");
+    share = shader->uniformLocation("share");
+}
+
+void LiquidGlassEffect::OutlineLocations::set(GLShader *shader, const LiquidGlassOutline &outline, int count) const
+{
+    const auto put = [shader](const Shape &at, const LiquidGlassOutline::Shape &shape) {
+        shader->setUniform(at.box, shape.box);
+        shader->setUniform(at.corners, shape.corners);
+        shader->setUniform(at.pull, shape.pull);
+        shader->setUniform(at.bulge, shape.bulge);
+    };
+    put(own, outline.own);
+    shader->setUniform(soft, outline.soft);
+    shader->setUniform(nexts, count);
+    shader->setUniform(share, outline.share);
+    for (int i = 0; i < count; ++i) {
+        put(next[i], outline.next[i]);
+        shader->setUniform(neck[i], outline.neck[i]);
+    }
 }
 
 LiquidGlassEffect::LiquidGlassEffect()
@@ -271,9 +344,7 @@ LiquidGlassEffect::LiquidGlassEffect()
     }
 
     // without it, Liquid Glass is blurred as any other surface is
-    m_bevelOnscreenPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                                   QStringLiteral(PLASMA_GLASS_SHADERS "onscreen_rounded.vert"),
-                                                                                   QStringLiteral(PLASMA_GLASS_SHADERS "onscreen_bevel.frag"));
+    m_bevelOnscreenPass.shader = glassShader(QStringLiteral("onscreen_rounded.vert"), QStringLiteral("onscreen_bevel.frag"));
     if (!m_bevelOnscreenPass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load the Liquid Glass bevel shader";
     } else {
@@ -281,8 +352,7 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_bevelOnscreenPass.colorMatrixLocation = m_bevelOnscreenPass.shader->uniformLocation("colorMatrix");
         m_bevelOnscreenPass.offsetLocation = m_bevelOnscreenPass.shader->uniformLocation("offset");
         m_bevelOnscreenPass.halfpixelLocation = m_bevelOnscreenPass.shader->uniformLocation("halfpixel");
-        m_bevelOnscreenPass.boxLocation = m_bevelOnscreenPass.shader->uniformLocation("box");
-        m_bevelOnscreenPass.cornerRadiusLocation = m_bevelOnscreenPass.shader->uniformLocation("cornerRadius");
+        m_bevelOnscreenPass.outline.find(m_bevelOnscreenPass.shader.get());
         m_bevelOnscreenPass.opacityLocation = m_bevelOnscreenPass.shader->uniformLocation("opacity");
         m_bevelOnscreenPass.sizeLocation = m_bevelOnscreenPass.shader->uniformLocation("size");
         m_bevelOnscreenPass.bevelLocation = m_bevelOnscreenPass.shader->uniformLocation("bevel");
@@ -291,22 +361,34 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_bevelOnscreenPass.rippleLocation = m_bevelOnscreenPass.shader->uniformLocation("ripple");
     }
     // without it, the rim has only the style's own hairline
-    m_rimPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                         QStringLiteral(PLASMA_GLASS_SHADERS "onscreen_rounded.vert"),
-                                                                         QStringLiteral(PLASMA_GLASS_SHADERS "rim.frag"));
+    m_rimPass.shader = glassShader(QStringLiteral("onscreen_rounded.vert"), QStringLiteral("rim.frag"));
     if (!m_rimPass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load the Liquid Glass rim shader";
     } else {
         m_rimPass.mvpMatrixLocation = m_rimPass.shader->uniformLocation("modelViewProjectionMatrix");
         m_rimPass.sizeLocation = m_rimPass.shader->uniformLocation("size");
-        m_rimPass.boxLocation = m_rimPass.shader->uniformLocation("box");
-        m_rimPass.cornerRadiusLocation = m_rimPass.shader->uniformLocation("cornerRadius");
+        m_rimPass.outline.find(m_rimPass.shader.get());
         m_rimPass.opacityLocation = m_rimPass.shader->uniformLocation("opacity");
         m_rimPass.rimLocation = m_rimPass.shader->uniformLocation("rim");
         m_rimPass.lightLocation = m_rimPass.shader->uniformLocation("light");
         m_rimPass.fallLocation = m_rimPass.shader->uniformLocation("fall");
         m_rimPass.wavesLocation = m_rimPass.shader->uniformLocation("waves");
         m_rimPass.wavesUnitLocation = m_rimPass.shader->uniformLocation("wavesUnit");
+    }
+    // without it, the glass keeps the shape the style draws it in
+    m_windowPass.shader = glassShader(QStringLiteral("onscreen_rounded.vert"), QStringLiteral("window.frag"));
+    if (!m_windowPass.shader) {
+        qCWarning(KWIN_BLUR) << "Failed to load the Liquid Glass window shader";
+    } else {
+        m_windowPass.mvpMatrixLocation = m_windowPass.shader->uniformLocation("modelViewProjectionMatrix");
+        m_windowPass.outline.find(m_windowPass.shader.get());
+        m_windowPass.windowUnitLocation = m_windowPass.shader->uniformLocation("windowUnit");
+        m_windowPass.windowMatrixLocation = m_windowPass.shader->uniformLocation("windowMatrix");
+        m_windowPass.areaLocation = m_windowPass.shader->uniformLocation("area");
+        m_windowPass.joinedLocation = m_windowPass.shader->uniformLocation("joined");
+        m_windowPass.hairlineLocation = m_windowPass.shader->uniformLocation("hairline");
+        m_windowPass.opacityLocation = m_windowPass.shader->uniformLocation("opacity");
+        m_windowPass.brightnessLocation = m_windowPass.shader->uniformLocation("brightness");
     }
     m_fluidPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
                                                                            QStringLiteral(PLASMA_GLASS_SHADERS "vertex.vert"),
@@ -554,8 +636,16 @@ void LiquidGlassEffect::loadLiquidGlassSettings()
     rimLight.opposite = std::clamp(rim.readEntry("opposite", rimLight.opposite), 0.0, 1.0);
     rimLight.width = std::clamp(rim.readEntry("width", rimLight.width), 0.5, 8.0);
 
-    if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost || rimLight != m_rimLight) {
+    // [Shape]: its outline
+    const KConfigGroup shapeGroup = glassrc->group(QStringLiteral("Shape"));
+    Shape shape;
+    shape.soft = std::clamp(shapeGroup.readEntry("soft", shape.soft), 0.0, 1.0);
+    shape.stretch = std::clamp(shapeGroup.readEntry("stretch", shape.stretch), 0.0, 1.5);
+    shape.merge = std::clamp(shapeGroup.readEntry("merge", shape.merge), 0.0, 1.0);
+
+    if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost || rimLight != m_rimLight || shape != m_shape) {
         m_rimLight = rimLight;
+        m_shape = shape;
         m_bevel = bevel;
         m_frost = frost;
         m_light = light;
@@ -743,6 +833,12 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     if (auto internal = w->internalWindow()) {
         internal->installEventFilter(this);
     }
+
+    connect(w, &EffectWindow::windowDamaged, this, [this](EffectWindow *w) {
+        if (const auto it = m_windows.find(w); it != m_windows.end()) {
+            it->second.windowChanged = true;
+        }
+    });
 
     setupDecorationConnections(w);
     connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
@@ -1057,17 +1153,251 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
 
 void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)
 {
-    m_rim.reset();
+    m_drawn.reset();
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
-    const std::optional<LiquidGlassRim> rim = std::exchange(m_rim, std::nullopt);
+    const std::optional<LiquidGlassDrawn> drawn = std::exchange(m_drawn, std::nullopt);
 
-    // Draw the window over the blurred area
-    effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    // Draw the window over the blurred area, bent to the glass's outline if that isn't the one it has drawn
+    if (!drawn || !drawn->shaped || !drawShaped(renderTarget, viewport, w, deviceRegion, data, *drawn)) {
+        effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    }
 
     // and the light on its rim over that
-    if (rim) {
-        drawRim(renderTarget, viewport, w, deviceRegion, *rim);
+    if (drawn && drawn->rim) {
+        drawRim(renderTarget, viewport, w, deviceRegion, *drawn);
     }
+}
+
+// Where the window is drawn at t, from where it is, going by the last frames
+QPointF LiquidGlassSkin::shiftAt(double t) const
+{
+    if (shiftTime < 0 || t - shiftTime > 0.1 || shift.isNull()) {
+        return shift;
+    }
+    // it slides home and stops there, not past it
+    const QPointF on = shift + shiftSpeed * std::max(t - shiftTime, 0.0);
+    return QPointF(on.x() * shift.x() > 0 ? on.x() : 0, on.y() * shift.y() > 0 ? on.y() : 0);
+}
+
+// Where a window's glass is: the box its blur region fills
+RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const LiquidGlassSkin &skin) const
+{
+    return blurRegion(const_cast<EffectWindow *>(w)).boundingRect().translated(w->pos() + skin.shiftAt(m_frameTime));
+}
+
+// Takes a glass's edges on to the frame being painted. Each is a mass on a spring to where it belongs, damped
+// against the glass's own speed: it trails as the glass sets off, overshoots as it stops and rings a little.
+void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
+{
+    LiquidGlassSkin &skin = data.skin;
+    const RectF glass = glassOf(w, skin);
+    if (skin.time >= m_frameTime) {
+        return; // it's there already
+    }
+    const double at[] = {glass.left(), glass.top(), glass.right(), glass.bottom()};
+    const bool popup = isPopup(w);
+    const bool first = skin.time < 0;
+    // docks and tooltips keep still: the one is always there, the others come and go all the time
+    const bool elastic = m_shape.stretch > 0 && !w->isDock() && !w->isTooltip();
+    if (first) {
+        // it appears drawn together, and springs open
+        const double in = std::min(s_skinBorn, 0.12 * std::min(glass.width(), glass.height()));
+        for (int i = 0; i < 4; ++i) {
+            const double from = at[i] + (i < 2 ? in : -in);
+            skin.edges[i] = {elastic ? from : at[i], 0};
+            skin.middles[i] = skin.edges[i];
+        }
+        skin.stuckUntil = m_frameTime + s_neckHold;
+        skin.sticky = popup ? 1 : 0;
+    }
+    // after a pause (nothing was drawn, so nothing moved) it carries on from now
+    const double span = first ? 0 : std::min(m_frameTime - skin.time, 1.0 / 30);
+    const double was[] = {skin.glass.left(), skin.glass.top(), skin.glass.right(), skin.glass.bottom()};
+    skin.live = false;
+    float *const pull[] = {&skin.pull[0], &skin.pull[1], &skin.pull[2], &skin.pull[3]};
+    float *const bulge[] = {&skin.bulge[0], &skin.bulge[1], &skin.bulge[2], &skin.bulge[3]};
+    for (int axis = 0; axis < 2 && span > 0; ++axis) {
+        // while it grows or shrinks, what it shows reaches to its very edge (KRunner's results, unfolding):
+        // nothing there to stretch. The edges only ring once it has its size
+        const double grows = std::abs((at[axis + 2] - at[axis]) - (was[axis + 2] - was[axis])) / span;
+        skin.held[axis] = std::clamp(skin.held[axis] + (grows > 20 ? span / 0.03 : -span / 0.12), 0.0, 1.0);
+    }
+    const int steps = std::max(1, int(std::ceil(span * 960)));
+    const double dt = span / steps;
+    for (int i = 0; i < 4; ++i) {
+        const double from = first ? at[i] : was[i];
+        const double speed = span > 0 ? (at[i] - from) / span : 0;
+        const auto run = [&](LiquidGlassSkin::Spring &spring, double omega, double damping) {
+            for (int n = 0; n < steps && dt > 0; ++n) {
+                const double target = from + speed * dt * (n + 1);
+                spring.v += (omega * omega * (target - spring.x) - 2 * damping * omega * (spring.v - speed)) * dt;
+                spring.x += spring.v * dt;
+            }
+            // however far the glass jumps, it only stretches so far
+            const double off = std::clamp(spring.x - at[i], -2.5 * s_skinMost, 2.5 * s_skinMost);
+            spring.x = at[i] + off;
+            spring.v = std::clamp(spring.v, -4000.0, 4000.0);
+            if (std::abs(off) > 0.1 || std::abs(spring.v - speed) > 2 || std::abs(speed) > 1) {
+                skin.live = true;
+            }
+            return i < 2 ? -off : off; // out of the glass
+        };
+        if (!elastic) {
+            skin.edges[i] = skin.middles[i] = {at[i], 0};
+            *pull[i] = *bulge[i] = 0;
+            continue;
+        }
+        const double edge = run(skin.edges[i], s_skinEdge, s_skinEdgeDamping);
+        const double middle = run(skin.middles[i], s_skinMiddle, s_skinMiddleDamping);
+        // pushed in, an edge gives less than it stretches out: there's glass behind it
+        const auto drawn = [this](double off) {
+            return m_shape.stretch * s_skinMost * std::tanh((off < 0 ? 0.6 * off : off) / s_skinMost);
+        };
+        // on thin glass, as much less
+        const double room = std::min(1.0, std::min(glass.width(), glass.height()) / 90) * (1 - smoothStep(0, 1, skin.held[i % 2]));
+        const double ends = 0.6 * drawn(edge) * room;
+        *pull[i] = ends;
+        *bulge[i] = 0.7 * drawn(middle) * room - 0.5 * ends;
+    }
+    if (!skin.live) {
+        skin.pull = skin.bulge = QVector4D();
+        for (int i = 0; i < 4; ++i) {
+            skin.edges[i] = skin.middles[i] = {at[i], 0};
+        }
+    }
+    if (popup && m_shape.merge > 0) {
+        // moving glass is sticky: it joins the next as it comes near, and lets go once it's come to rest
+        const double speed = span > 0 ? std::hypot(at[0] - was[0], at[1] - was[1]) / span : 0;
+        if (!first && speed > 40) {
+            skin.stuckUntil = m_frameTime + s_neckHold;
+            skin.live = true;
+            skin.sticky = std::min(1.0, skin.sticky + span * 8);
+        } else if (m_frameTime > skin.stuckUntil) {
+            skin.sticky = std::max(0.0, skin.sticky - span / s_neckRelease);
+        }
+        skin.live = skin.live || skin.sticky > 0;
+    } else {
+        skin.sticky = 0;
+    }
+    skin.glass = glass;
+    skin.time = m_frameTime;
+}
+
+// The parts of deviceRect (device px on the screen) in deviceRegion, but for `hole`, uploaded for drawing as px
+// from `origin`: how many vertices they are
+std::optional<int> LiquidGlassEffect::uploadRects(const Region &deviceRegion, const Rect &deviceRect, const QPointF &origin, const Rect &hole)
+{
+    Region region = deviceRegion == Region::infinite() ? Region(deviceRect) : deviceRegion & deviceRect;
+    if (!hole.isEmpty()) {
+        region -= hole;
+    }
+    QList<RectF> rects;
+    for (const Rect &rect : region.rects()) {
+        rects.append(RectF(rect));
+    }
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    vbo->reset();
+    vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
+    if (rects.isEmpty()) {
+        return 0;
+    }
+    const int vertexCount = rects.size() * 6;
+    const auto result = vbo->map<GLVertex2D>(vertexCount);
+    if (!result) {
+        qCWarning(KWIN_BLUR) << "Failed to map vertex buffer";
+        return std::nullopt;
+    }
+    auto map = *result;
+    size_t i = 0;
+    for (const RectF &rect : std::as_const(rects)) {
+        const RectF r = rect.translated(-origin);
+        const QVector2D corners[] = {QVector2D(r.left(), r.top()), QVector2D(r.right(), r.bottom()), QVector2D(r.left(), r.bottom()),
+                                     QVector2D(r.left(), r.top()), QVector2D(r.right(), r.top()), QVector2D(r.right(), r.bottom())};
+        for (const QVector2D &p : corners) {
+            map[i++] = GLVertex2D{.position = p, .texcoord = QVector2D()};
+        }
+    }
+    vbo->unmap();
+    return vertexCount;
+}
+
+// The window, drawn into a texture and from there bent to its glass's outline; false: it couldn't be
+bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassDrawn &drawn)
+{
+    const double scale = viewport.scale();
+    BlurEffectData &info = *drawn.data;
+    const RectF window = snapToPixels(w->expandedGeometry(), scale);
+    const QSize size = (window.size() * scale).toSize();
+    if (size.isEmpty()) {
+        return false;
+    }
+    if (!info.windowTexture || info.windowTexture->size() != size) {
+        info.windowFramebuffer.reset();
+        info.windowTexture = GLTexture::allocate(GL_RGBA8, size);
+        if (!info.windowTexture) {
+            return false;
+        }
+        info.windowTexture->setFilter(GL_LINEAR);
+        info.windowTexture->setWrapMode(GL_CLAMP_TO_EDGE);
+        info.windowFramebuffer = std::make_unique<GLFramebuffer>(info.windowTexture.get());
+        if (!info.windowFramebuffer->valid()) {
+            info.windowFramebuffer.reset();
+            info.windowTexture.reset();
+            return false;
+        }
+        info.windowChanged = true;
+        // none of it may go on a hardware plane of its own, past this
+        info.windowEffect = ItemEffect(w->windowItem());
+    }
+    if (info.windowChanged || info.windowOpacity != w->opacity()) {
+        info.windowChanged = false;
+        info.windowOpacity = w->opacity();
+        RenderTarget offscreenTarget(info.windowFramebuffer.get());
+        RenderViewport offscreenViewport(window, scale, offscreenTarget, QPoint());
+        GLFramebuffer::pushFramebuffer(info.windowFramebuffer.get());
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        WindowPaintData plain;
+        effects->drawWindow(offscreenTarget, offscreenViewport, w, PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT, Region::infinite(), plain);
+        GLFramebuffer::popFramebuffer();
+    }
+
+    const RectF placed = window.translated(data.xTranslation(), data.yTranslation());
+    const Rect deviceRect = viewport.mapToDeviceCoordinates(placed).rounded();
+    const Rect deviceBackground = viewport.mapToDeviceCoordinates(drawn.area).rounded();
+    const std::optional<int> vertexCount = uploadRects(deviceRegion, deviceRect, deviceBackground.topLeft());
+    if (!vertexCount) {
+        return false;
+    }
+    if (*vertexCount == 0) {
+        return true;
+    }
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    GLShader *shader = m_windowPass.shader.get();
+    ShaderManager::instance()->pushShader(shader);
+    QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
+    projectionMatrix.translate(drawn.background.x(), drawn.background.y());
+    const QPointF corner = deviceRect.topLeft() - deviceBackground.topLeft();
+    shader->setUniform(m_windowPass.mvpMatrixLocation, projectionMatrix);
+    m_windowPass.outline.set(shader, drawn.outline, drawn.outline.nexts);
+    shader->setUniform(m_windowPass.joinedLocation, int(drawn.outline.joined));
+    shader->setUniform(m_windowPass.windowUnitLocation, 0);
+    shader->setUniform(m_windowPass.windowMatrixLocation, info.windowTexture->matrix(NormalizedCoordinates));
+    shader->setUniform(m_windowPass.areaLocation, QVector4D(corner.x(), corner.y(), size.width(), size.height()));
+    shader->setUniform(m_windowPass.hairlineLocation, float(s_hairline * scale));
+    shader->setUniform(m_windowPass.opacityLocation, float(data.opacity()));
+    shader->setUniform(m_windowPass.brightnessLocation, float(data.brightness()));
+    shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    info.windowTexture->bind();
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    vbo->bindArrays();
+    vbo->draw(GL_TRIANGLES, 0, *vertexCount);
+    vbo->unbindArrays();
+    glDisable(GL_BLEND);
+    info.windowTexture->unbind();
+    ShaderManager::instance()->popShader();
+    return true;
 }
 
 // Whether glass shows light from `to` otherwise than from `from`: as far as it turns, seen from the glass
@@ -1078,10 +1408,10 @@ bool LiquidGlassEffect::rimChanges(const RectF &glass, const QPointF &from, cons
     return std::hypot(to.x() - from.x(), to.y() - from.y()) > 0.005 * (std::hypot(dx, dy) + 80);
 }
 
-void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassRim &rim)
+void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassDrawn &drawn)
 {
     const double scale = viewport.scale();
-    const RectF &glass = rim.glass;
+    const RectF &glass = drawn.glass;
 
     // the light: the pointer, or a point off the glass's edge on the side it comes from, as far out as the
     // glass is thick, so it fades along the edges leading away from there
@@ -1097,7 +1427,7 @@ void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderVi
         if (rimChanges(glass, light, QPointF(m_lightX.target, m_lightY.target))) {
             w->addRepaintFull(); // it isn't there yet
         }
-        rim.data->litFrom = light;
+        drawn.data->litFrom = light;
     } else {
         const double angle = m_rimLight.angle * M_PI / 180;
         const double out = std::clamp(std::min(glass.width(), glass.height()), 40.0, 160.0);
@@ -1108,77 +1438,50 @@ void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderVi
                         centre.y() + std::clamp(sy * M_SQRT2, -1.0, 1.0) * glass.height() / 2 + sy * out);
         height = 0;
         fade = std::clamp(0.75 * std::max(glass.width(), glass.height()), 160.0, 700.0);
-        rim.data->litFrom.reset();
+        drawn.data->litFrom.reset();
     }
     const double dx = std::max({glass.left() - light.x(), light.x() - glass.right(), 0.0});
     const double dy = std::max({glass.top() - light.y(), light.y() - glass.bottom(), 0.0});
 
     // what of the glass is being painted
-    const Rect deviceRect = viewport.mapToDeviceCoordinates(glass.rounded()).rounded();
-    const RectF whole(0, 0, rim.background.width(), rim.background.height());
-    QList<RectF> rects;
-    if (deviceRegion == Region::infinite()) {
-        rects.append(whole);
-    } else {
-        for (const Rect &clip : deviceRegion.rects()) {
-            if (const RectF in = RectF(clip.translated(-deviceRect.topLeft())).intersected(whole); !in.isEmpty()) {
-                rects.append(in);
-            }
-        }
-    }
-    if (rects.isEmpty()) {
+    const Rect deviceRect = viewport.mapToDeviceCoordinates(drawn.area).rounded();
+    // (its light reaches s_rimBand * 5 in from the outline, and that s_skinMost * 1.5 in from the frame)
+    const int in = std::ceil(5 * s_rimBand + 1.5 * s_skinMost) + 1;
+    const RectF middle = glass.adjusted(in, in, -in, -in);
+    const Rect hole = middle.width() > 0 && middle.height() > 0 ? viewport.mapToDeviceCoordinates(middle).rounded() : Rect();
+    const std::optional<int> vertexCount = uploadRects(deviceRegion, deviceRect, deviceRect.topLeft(), hole);
+    if (!vertexCount || *vertexCount == 0) {
         return;
     }
-
     GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
-    vbo->reset();
-    vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
-    const int vertexCount = rects.size() * 6;
-    if (auto result = vbo->map<GLVertex2D>(vertexCount)) {
-        auto map = *result;
-        size_t i = 0;
-        for (const RectF &r : std::as_const(rects)) {
-            const QVector2D corners[] = {QVector2D(r.left(), r.top()), QVector2D(r.right(), r.bottom()), QVector2D(r.left(), r.bottom()),
-                                         QVector2D(r.left(), r.top()), QVector2D(r.right(), r.top()), QVector2D(r.right(), r.bottom())};
-            for (const QVector2D &p : corners) {
-                map[i++] = GLVertex2D{.position = p, .texcoord = QVector2D()};
-            }
-        }
-        vbo->unmap();
-    } else {
-        qCWarning(KWIN_BLUR) << "Failed to map vertex buffer";
-        return;
-    }
-
     GLShader *shader = m_rimPass.shader.get();
     ShaderManager::instance()->pushShader(shader);
     QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
-    projectionMatrix.translate(rim.background.x(), rim.background.y());
-    const bool waves = rim.waves.x() > 0 && rim.data->wavesTexture;
+    projectionMatrix.translate(drawn.background.x(), drawn.background.y());
+    const bool waves = drawn.waves.x() > 0 && drawn.data->wavesTexture;
     shader->setUniform(m_rimPass.mvpMatrixLocation, projectionMatrix);
-    shader->setUniform(m_rimPass.sizeLocation, QVector2D(rim.background.width(), rim.background.height()));
-    shader->setUniform(m_rimPass.boxLocation, rim.box);
-    shader->setUniform(m_rimPass.cornerRadiusLocation, rim.corners);
-    shader->setUniform(m_rimPass.opacityLocation, rim.opacity);
+    shader->setUniform(m_rimPass.sizeLocation, QVector2D(drawn.background.width(), drawn.background.height()));
+    m_rimPass.outline.set(shader, drawn.outline, drawn.outline.joined ? drawn.outline.nexts : 0);
+    shader->setUniform(m_rimPass.opacityLocation, drawn.opacity);
     shader->setUniform(m_rimPass.rimLocation, QVector4D(m_rimLight.width * scale, s_rimBand * scale, s_rimLine * m_rimLight.strength, s_rimGlow * m_rimLight.strength));
-    shader->setUniform(m_rimPass.lightLocation, QVector4D((light.x() - glass.x()) * scale, (light.y() - glass.y()) * scale, height * scale, std::hypot(dx, dy) * scale));
+    shader->setUniform(m_rimPass.lightLocation, QVector4D((light.x() - drawn.area.x()) * scale, (light.y() - drawn.area.y()) * scale, height * scale, std::hypot(dx, dy) * scale));
     shader->setUniform(m_rimPass.fallLocation, QVector4D(fade * scale, opposite, 1.4, (m_rimLight.followPointer ? s_lightNear : 1.0) * scale));
     // the liquid's edge wanders `shore` px in from the rim and as far again
     const double inset = std::min(2 * m_liquid.shore + 6, 0.35 * std::min(glass.width(), glass.height()));
-    shader->setUniform(m_rimPass.wavesLocation, waves ? QVector3D(rim.waves.x(), rim.waves.y(), inset * scale) : QVector3D());
+    shader->setUniform(m_rimPass.wavesLocation, waves ? QVector3D(drawn.waves.x(), drawn.waves.y(), inset * scale) : QVector3D());
     shader->setUniform(m_rimPass.wavesUnitLocation, 0);
     shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
     if (waves) {
-        rim.data->wavesTexture->bind();
+        drawn.data->wavesTexture->bind();
     }
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     vbo->bindArrays();
-    vbo->draw(GL_TRIANGLES, 0, vertexCount);
+    vbo->draw(GL_TRIANGLES, 0, *vertexCount);
     vbo->unbindArrays();
     glDisable(GL_BLEND);
     if (waves) {
-        rim.data->wavesTexture->unbind();
+        drawn.data->wavesTexture->unbind();
     }
     ShaderManager::instance()->popShader();
 }
@@ -1718,10 +2021,136 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         offset = frost.offset;
     }
 
-    const Rect backgroundRect = blurShape.boundingRect().rounded();
+    const auto opacity = w->opacity() * data.opacity();
+    const RectF glass = blurShape.boundingRect();
+    const Rect glassRect = glass.rounded();
+    // The glass has a shape of its own: the window is drawn into a texture and bent to it (drawShaped()). While
+    // that moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
+    // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
+    // the screen's edge: there's nothing to fetch.
+    const bool shaped = liquidGlass && !bevelCorners.isNull() && m_windowPass.shader && m_shape != Shape{0, 0, 0}
+        && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
+    struct NextGlass
+    {
+        const EffectWindow *window;
+        const BlurEffectData *info;
+        RectF glass;
+        double gap; // between them
+        double facing; // how wide they face each other
+        bool sideways; // side by side, not one above the other
+        double joined; // 0..1
+    };
+    QList<NextGlass> nextTo;
+    Rect backgroundRect = glassRect;
+    if (shaped) {
+        blurInfo.corners = bevelCorners;
+        LiquidGlassSkin &skin = blurInfo.skin;
+        const QPointF shift(data.xTranslation(), data.yTranslation());
+        if (m_frameTime > skin.shiftTime) {
+            const double since = m_frameTime - skin.shiftTime;
+            skin.shiftSpeed = skin.shiftTime >= 0 && since < 0.1 ? (shift - skin.shift) / since : QPointF();
+            skin.shift = shift;
+            skin.shiftTime = m_frameTime;
+        }
+        skin.opacity = opacity;
+        stepSkin(w, blurInfo);
+        bool reaches = skin.live;
+        if (isPopup(w) && m_shape.merge > 0 && !w->isDeleted()) {
+            // the popups next to it: while either has just come or moved, they're joined
+            for (auto &[other, info] : m_windows) {
+                if (nextTo.size() == 2) {
+                    break;
+                }
+                if (other == w || !isPopup(other) || other->isDeleted() || !other->isVisible() || other->screen() != w->screen() || info.corners.isNull()) {
+                    continue;
+                }
+                stepSkin(other, info);
+                const RectF next = glassOf(other, info.skin);
+                const double apartX = std::max(next.left() - glass.right(), glass.left() - next.right());
+                const double apartY = std::max(next.top() - glass.bottom(), glass.top() - next.bottom());
+                const double gap = std::max(apartX, apartY), facing = -std::min(apartX, apartY);
+                if (gap < 0 || gap > s_neckReach || facing < 40) {
+                    continue;
+                }
+                // as far as both are there to be seen: they fade in as they come
+                const double joined = m_shape.merge * smoothStep(0, 1, std::max(skin.sticky, info.skin.sticky))
+                    * smoothStep(0.3, 1, std::min(skin.opacity, info.skin.opacity));
+                nextTo.append(NextGlass{other, &info, next, gap, facing, apartX > apartY, joined});
+                if (joined > 0) {
+                    reaches = true;
+                    other->addRepaintFull();
+                }
+            }
+        }
+        if (reaches) {
+            w->addRepaintFull();
+            Rect reach = glassRect.adjusted(-s_shapeMargin, -s_shapeMargin, s_shapeMargin, s_shapeMargin);
+            if (const LogicalOutput *output = w->screen()) {
+                reach = reach.intersected(output->geometryF().rounded());
+            }
+            if (!reach.isEmpty() && (deviceRegion == Region::infinite() || deviceRegion.contains(viewport.mapToDeviceCoordinates(reach).rounded()))) {
+                backgroundRect = reach.united(glassRect); // it may be partly off the screen itself, sliding in
+            }
+        }
+    }
+    if (!shaped && blurInfo.windowTexture) {
+        blurInfo.windowFramebuffer.reset();
+        blurInfo.windowTexture.reset();
+        blurInfo.windowEffect = ItemEffect();
+    }
     const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
     const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
-    const auto opacity = w->opacity() * data.opacity();
+
+    // The bevel (on thin glass it's narrower, s_liquidGlassThinBevel), and the outline it follows: the blur
+    // region's bounding box with its rounded corners, or the glass's own shape
+    QVector4D bevel = frosted ? frosted->bevel : m_bevel;
+    LiquidGlassOutline outline;
+    if (liquidGlass) {
+        const float scale = viewport.scale();
+        if (const qreal thin = s_liquidGlassThinBevel * std::min(glass.width(), glass.height()); bevel.x() > thin) {
+            bevel.setY(bevel.y() * thin / bevel.x());
+            bevel.setX(thin);
+        }
+        const auto boxOf = [&](const Rect &rect, float left, float top, float right, float bottom) {
+            const Rect box = rect.scaled(scale).rounded().translated(-scaledBackgroundRect.topLeft());
+            return QVector4D(box.x() + (box.width() + right - left) / 2, box.y() + (box.height() + bottom - top) / 2,
+                             (box.width() + left + right) / 2, (box.height() + top + bottom) / 2);
+        };
+        // Where it meets the screen's edge (a docked panel), the glass runs on past it: the outline is moved
+        // out beyond the bevel there, so the bevel only shows along the edges that face the screen
+        float left = 0, top = 0, right = 0, bottom = 0;
+        if (const LogicalOutput *output = w->screen()) {
+            const RectF screen = output->geometryF();
+            const float out = (bevel.x() + 1) * scale;
+            left = glass.left() <= screen.left() + 0.5 ? out : 0;
+            top = glass.top() <= screen.top() + 0.5 ? out : 0;
+            right = glass.right() >= screen.right() - 0.5 ? out : 0;
+            bottom = glass.bottom() >= screen.bottom() - 0.5 ? out : 0;
+        }
+        outline.own = {boxOf(glassRect, left, top, right, bottom), bevelCorners.scaled(scale).toVector(), QVector4D(), QVector4D()};
+        if (shaped) {
+            outline.soft = m_shape.soft;
+            outline.own.pull = blurInfo.skin.pull * scale;
+            outline.own.bulge = blurInfo.skin.bulge * scale;
+        }
+        for (const NextGlass &n : std::as_const(nextTo)) {
+            const int i = outline.nexts++;
+            outline.joined = outline.joined || n.joined > 0;
+            const LiquidGlassSkin &skin = n.info->skin;
+            const double middle = n.sideways ? (std::max(glass.top(), n.glass.top()) + std::min(glass.bottom(), n.glass.bottom())) / 2 - backgroundRect.y()
+                                             : (std::max(glass.left(), n.glass.left()) + std::min(glass.right(), n.glass.right())) / 2 - backgroundRect.x();
+            outline.next[i] = {boxOf(n.glass.rounded(), 0, 0, 0, 0), n.info->corners.scaled(scale).toVector(), skin.pull * scale, skin.bulge * scale};
+            // halfway between them they meet once it's twice the gap
+            outline.neck[i] = QVector4D(n.joined * (2 * n.gap + 24) * scale, middle * scale, s_neckWidth * n.facing * scale, n.sideways ? 1 : 0);
+            outline.share[i] = w < n.window ? 0.01 : -0.01;
+        }
+        // the window goes over it, and then the light on its rim (drawWindow()); a docked panel has no rim
+        const bool rim = m_rimPass.shader && m_rimLight.strength > 0 && !bevelCorners.isNull();
+        m_drawn = LiquidGlassDrawn{&blurInfo, glass, backgroundRect, scaledBackgroundRect, outline, float(opacity), QVector2D(), shaped, rim};
+        if (!rim) {
+            blurInfo.litFrom.reset();
+        }
+    }
 
     // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
     QList<RectF> effectiveShape;
@@ -1741,9 +2170,29 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             effectiveShape.append(rect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded());
         }
     }
+    // glass with a shape of its own is all of its background, as far as the shader finds it inside; the blur
+    // shape itself comes after that, for the noise
+    const int shapeCount = effectiveShape.size();
+    if (shaped) {
+        const RectF whole(0, 0, scaledBackgroundRect.width(), scaledBackgroundRect.height());
+        QList<RectF> glassShape;
+        if (deviceRegion != Region::infinite()) {
+            for (const Rect &clipRect : deviceRegion.rects()) {
+                if (const RectF in = RectF(clipRect.translated(-deviceBackgroundRect.topLeft())).intersected(whole); !in.isEmpty()) {
+                    glassShape.append(in);
+                }
+            }
+        } else {
+            glassShape.append(whole);
+        }
+        effectiveShape = glassShape + effectiveShape;
+    }
     if (effectiveShape.isEmpty()) {
         return;
     }
+    const int glassVertexCount = (shaped ? effectiveShape.size() - shapeCount : effectiveShape.size()) * 6;
+    const int noiseVertex = shaped ? 6 + glassVertexCount : 6;
+    const int noiseVertexCount = shapeCount * 6;
 
     // Maybe reallocate offscreen render targets. Keep in mind that the first one contains
     // original background behind the window, it's not blurred.
@@ -2076,42 +2525,15 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
 
         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
                                   0.5 / read->colorAttachment()->height());
-        // the glass is the blur region's bounding box, with its rounded corners
         const QVector2D size(scaledBackgroundRect.width(), scaledBackgroundRect.height());
         const float scale = viewport.scale();
-        const RectF glass = blurShape.boundingRect();
-        // on thin glass the bevel is narrower (s_liquidGlassThinBevel)
-        QVector4D bevel = frosted ? frosted->bevel : m_bevel;
-        if (const qreal thin = s_liquidGlassThinBevel * std::min(glass.width(), glass.height()); bevel.x() > thin) {
-            bevel.setY(bevel.y() * thin / bevel.x());
-            bevel.setX(thin);
-        }
-        // Where it meets the screen's edge (a docked panel), the glass runs on past it: the outline is moved
-        // out beyond the bevel there, so the bevel only shows along the edges that face the screen
-        QVector4D box(size.x() / 2, size.y() / 2, size.x() / 2, size.y() / 2);
-        if (const LogicalOutput *output = w->screen()) {
-            const RectF screen = output->geometryF();
-            const float out = (bevel.x() + 1) * scale;
-            const float left = glass.left() <= screen.left() + 0.5 ? out : 0;
-            const float top = glass.top() <= screen.top() + 0.5 ? out : 0;
-            const float right = glass.right() >= screen.right() - 0.5 ? out : 0;
-            const float bottom = glass.bottom() >= screen.bottom() - 0.5 ? out : 0;
-            box = QVector4D((size.x() + right - left) / 2, (size.y() + bottom - top) / 2, (size.x() + left + right) / 2, (size.y() + top + bottom) / 2);
-        }
-
-        // the light on its rim goes over the window, once that's drawn (drawRim()); a docked panel has no rim
-        if (m_rimPass.shader && m_rimLight.strength > 0 && !bevelCorners.isNull()) {
-            m_rim = LiquidGlassRim{&blurInfo, glass, scaledBackgroundRect, box, bevelCorners.scaled(scale).toVector(), float(opacity), rimWaves};
-        } else {
-            blurInfo.litFrom.reset();
-        }
+        m_drawn->waves = rimWaves;
 
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.mvpMatrixLocation, projectionMatrix);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.colorMatrixLocation, m_colorMatrix);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.halfpixelLocation, halfpixel);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.offsetLocation, offset);
-        m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.boxLocation, box);
-        m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.cornerRadiusLocation, bevelCorners.scaled(scale).toVector());
+        m_bevelOnscreenPass.outline.set(m_bevelOnscreenPass.shader.get(), outline, outline.joined ? outline.nexts : 0);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.opacityLocation, modulation);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.sizeLocation, size);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.bevelLocation, QVector4D(bevel.x() * scale, bevel.y() * scale, bevel.z() * scale, bevel.w()));
@@ -2132,7 +2554,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
-        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        vbo->draw(GL_TRIANGLES, 6, glassVertexCount);
 
         glDisable(GL_BLEND);
 
@@ -2201,7 +2623,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
 
             noiseTexture->bind();
 
-            vbo->draw(GL_TRIANGLES, 6, vertexCount);
+            vbo->draw(GL_TRIANGLES, noiseVertex, noiseVertexCount);
 
             ShaderManager::instance()->popShader();
         }

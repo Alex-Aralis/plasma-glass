@@ -201,6 +201,26 @@ Kirigami.ApplicationWindow {
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Shape"
+            }
+            Tuner {
+                Kirigami.FormData.label: "Soft corners:"
+                key: "Shape/soft"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
+            }
+            Hint { text: "At 0% the corners are plain quarter circles. Softer, the edge starts to turn earlier and light runs round it without a break." }
+            Tuner {
+                Kirigami.FormData.label: "Stretch:"
+                key: "Shape/stretch"; fallback: 1; from: 0; to: 1.5; stepSize: 0.05; percent: true
+            }
+            Hint { text: "How far the glass's edges trail behind as it moves, and wobble as it stops. At 0% it stays stiff." }
+            Tuner {
+                Kirigami.FormData.label: "Popups join:"
+                key: "Shape/merge"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
+            }
+            Hint { text: "Notifications next to each other run together as they come and move, and let go of each other as they settle. Run plasma-glass-test-notifications to see it." }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
                 Kirigami.FormData.label: "KRunner's liquid"
             }
             Hint { text: "KRunner's glass holds a liquid, simulated: while KRunner is busy a stretch of its rim pushes into it again and again, and when you move KRunner, or its dropdown opens or closes, the liquid sloshes. What's behind the glass bends under its waves." }

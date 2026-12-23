@@ -86,6 +86,52 @@ struct LiquidGlassClient
     double at = -1;
 };
 
+// a glass's outline as shaders/outline.glsl takes it, device px from the top left of the background it's drawn on
+struct LiquidGlassOutline
+{
+    struct Shape
+    {
+        QVector4D box; // centre and half size
+        QVector4D corners;
+        QVector4D pull;
+        QVector4D bulge;
+    };
+    Shape own;
+    float soft = 0;
+    int nexts = 0;
+    bool joined = false; // to any of them, now; if not, only its shadow has to mind them
+    Shape next[2];
+    QVector4D neck[2];
+    QVector2D share;
+};
+
+// how a glass's edges trail it as it moves, like a drop's skin: each on a spring to where it belongs, and its
+// middle on a slower one
+struct LiquidGlassSkin
+{
+    struct Spring
+    {
+        double x = 0; // logical px, on the desktop
+        double v = 0;
+    };
+    double time = -1; // s: when it was last here (-1: not yet)
+    RectF glass; // where the glass was then
+    Spring edges[4]; // left, top, right, bottom
+    Spring middles[4];
+    QVector4D pull, bulge; // how far out each is drawn (logical px)
+    double held[2] = {0, 0}; // 1: the glass is getting wider (or higher), so the edges that way keep to it
+    double sticky = 0; // 1..0: how strongly it joins the glass next to it
+    double stuckUntil = 0; // s: it starts to let go then
+    bool live = false; // it's still moving
+    // where another effect (sliding it in) last drew it, from where it is, how fast that went and when; and how
+    // opaque: the glass beneath it is drawn first and has to guess
+    QPointF shift;
+    QPointF shiftSpeed;
+    double shiftTime = -1;
+    double opacity = 1;
+    QPointF shiftAt(double t) const;
+};
+
 struct BlurEffectData
 {
     /// The region that should be blurred behind the window
@@ -124,20 +170,31 @@ struct BlurEffectData
         double seen = -1;
     } click;
 
+    /// its edges, and the window as it draws itself, for the effect to bend to them (shaders/window.frag)
+    LiquidGlassSkin skin;
+    BorderRadius corners; // as they were last read off its blur region, for the glass next to it
+    std::unique_ptr<GLTexture> windowTexture;
+    std::unique_ptr<GLFramebuffer> windowFramebuffer;
+    bool windowChanged = true; // it has drawn something new since
+    double windowOpacity = 1; // its own, when that was taken
+    ItemEffect windowEffect;
+
     /// where the light on its rim was when it was last drawn (px on the desktop)
     std::optional<QPointF> litFrom;
 };
 
-// plasma-glass: a glass blur() has drawn, for the light on its rim to be drawn over the window
-struct LiquidGlassRim
+// plasma-glass: a glass blur() has drawn, for the window and the light on its rim to be drawn over it
+struct LiquidGlassDrawn
 {
     BlurEffectData *data;
     RectF glass; // logical px
-    Rect background; // device px
-    QVector4D box; // its outline in the background (device px): centre and half size
-    QVector4D corners;
+    Rect area; // the background it's drawn on, logical px
+    Rect background; // and device px
+    LiquidGlassOutline outline;
     float opacity;
     QVector2D waves; // what the liquid's slope and height are multiplied by (0: still)
+    bool shaped; // the window has to be bent to the outline
+    bool rim;
 };
 
 class LiquidGlassEffect : public KWin::Effect, public InputEventSpy, protected QDBusContext
@@ -200,7 +257,12 @@ private:
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data);
     GLTexture *ensureNoiseTexture();
     void updateLiquidGlass();
-    void drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassRim &rim);
+    void drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassDrawn &drawn);
+    bool drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassDrawn &drawn);
+    std::optional<int> uploadRects(const Region &deviceRegion, const Rect &deviceRect, const QPointF &origin, const Rect &hole = Rect());
+    std::unique_ptr<GLShader> glassShader(const QString &vertexFile, const QString &fragmentFile) const;
+    RectF glassOf(const EffectWindow *w, const LiquidGlassSkin &skin) const;
+    void stepSkin(EffectWindow *w, BlurEffectData &data);
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
     std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
@@ -228,6 +290,21 @@ private:
         int opacityLocation;
     } m_roundedOnscreenPass;
 
+    // the uniforms of shaders/outline.glsl
+    struct OutlineLocations
+    {
+        struct Shape
+        {
+            int box, corners, pull, bulge;
+        };
+        Shape own;
+        Shape next[2];
+        int neck[2];
+        int soft, nexts, share;
+        void find(GLShader *shader);
+        void set(GLShader *shader, const LiquidGlassOutline &outline, int count) const;
+    };
+
     // plasma-glass: the blur seen through the bevel of a dark Liquid Glass surface
     struct
     {
@@ -236,8 +313,7 @@ private:
         int colorMatrixLocation;
         int offsetLocation;
         int halfpixelLocation;
-        int boxLocation;
-        int cornerRadiusLocation;
+        OutlineLocations outline;
         int opacityLocation;
         int sizeLocation;
         int bevelLocation;
@@ -251,8 +327,7 @@ private:
         std::unique_ptr<GLShader> shader;
         int mvpMatrixLocation;
         int sizeLocation;
-        int boxLocation;
-        int cornerRadiusLocation;
+        OutlineLocations outline;
         int opacityLocation;
         int rimLocation;
         int lightLocation;
@@ -260,6 +335,20 @@ private:
         int wavesLocation;
         int wavesUnitLocation;
     } m_rimPass;
+    // the window itself, bent to the glass's outline (shaders/window.frag)
+    struct
+    {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation;
+        OutlineLocations outline;
+        int windowUnitLocation;
+        int windowMatrixLocation;
+        int areaLocation;
+        int hairlineLocation;
+        int joinedLocation;
+        int opacityLocation;
+        int brightnessLocation;
+    } m_windowPass;
     // the liquid: a step of one layer (shaders/fluid.frag), and its surface (shaders/surface.frag)
     struct
     {
@@ -367,7 +456,16 @@ private:
         bool operator==(const RimLight &) const = default;
     };
     RimLight m_rimLight;
-    std::optional<LiquidGlassRim> m_rim; // the glass blur() has just drawn
+    // the glass's shape: plasma-glassrc's [Shape] group
+    struct Shape
+    {
+        double soft = 1; // how soft its corners are (0: the style's quarter circles)
+        double stretch = 1; // how far its edges trail when it moves (0: not at all)
+        double merge = 1; // how strongly popups close together join as they come and go (0: not at all)
+        bool operator==(const Shape &) const = default;
+    };
+    Shape m_shape;
+    std::optional<LiquidGlassDrawn> m_drawn; // the glass blur() has just drawn
     LiquidGlassFollower m_lightX, m_lightY; // the light, trailing the pointer a little
     double m_lightTime = -1; // s: when it was there
     EffectWindow *m_clickWindow = nullptr; // the window a held click presses on

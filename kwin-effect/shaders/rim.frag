@@ -1,6 +1,6 @@
 #version 140
 
-#include "sdf.glsl"
+#include "outline.glsl"
 #include "colormanagement.glsl"
 
 // The light on a Liquid Glass surface's rim (plasma-glass), drawn over the window: a thin line along the
@@ -11,26 +11,19 @@
 // they glint along it.
 
 uniform sampler2D wavesUnit; // the liquid's surface: its slope (x, y) and the ripples' height (surface.frag)
-uniform vec2 size;         // the glass's size, device px
-uniform vec4 box;          // its outline: centre and half size (past the screen's edge where it meets it)
-uniform vec4 cornerRadius; // top left, top right, bottom left, bottom right
+uniform vec2 size;         // the background's size, device px
 uniform float opacity;
 uniform vec4 rim;          // the line's width, the band's depth (device px); how bright each is, at most
-uniform vec4 light;        // where the light is (device px from the glass's top left), how high above the
+uniform vec4 light;        // where the light is (device px from the background's top left), how high above the
                            // glass, and how far it is from the glass's nearest edge
 uniform vec4 fall;         // px past that over which it fades to half; how much of it shows on the far side;
                            // how sharply it falls off as the rim turns away; how near the light lights all
 uniform vec3 waves;        // what a wave's slope is multiplied by to lean the rim, its height to brighten it
                            // (0: no waves); how far in from the rim they're read
 
-in vec2 vertex; // device px from the glass's top left
+in vec2 vertex; // device px from the background's top left
 
 out vec4 fragColor;
-
-float outline(vec2 p)
-{
-    return sdfRoundedBox(p, box.xy, box.zw, cornerRadius);
-}
 
 // how bright an edge facing `facing` is with the light `away` px off in the direction `to`
 float falling(vec2 to, float away, vec2 facing)
@@ -43,15 +36,14 @@ float falling(vec2 to, float away, vec2 facing)
 void main(void)
 {
     float f = outline(vertex);
+    vec2 g = slope(f, vertex);
     float d = max(-f, 0.0); // px inside the glass
     float cover = clamp(0.5 - f, 0.0, 1.0);
-    if (cover <= 0.0 || d > rim.y * 5.0) {
+    if (cover <= 0.0 || d > rim.y * 5.0 || !isMine(vertex)) {
         discard;
     }
 
     // which way the edge faces
-    vec2 g = vec2(outline(vertex + vec2(0.5, 0.0)) - outline(vertex - vec2(0.5, 0.0)),
-                  outline(vertex + vec2(0.0, 0.5)) - outline(vertex - vec2(0.0, 0.5)));
     vec2 facing = g / max(length(g), 1e-4);
 
     float glint = 0.0;

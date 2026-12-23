@@ -2,6 +2,8 @@
 # Screenshot of a system tray popup in a real plasmashell, and the QML warnings plasmashell logged.
 #   tools/preview/popup.sh OUT.png [APPLET]            APPLET: volume (default), clipboard, ...
 #   tools/preview/popup.sh OUT.png notify              the sample notifications (desktop/test-notifications.sh)
+#   SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify  also OUT.mkv: popups coming one after the other,
+#                                                      then the first one going
 #   PANEL=mine tools/preview/popup.sh OUT.png [APPLET]  your own panels and tray instead (any tray applet)
 # (see common.sh for STYLE, WALLPAPER, WIDTH, ...). plasmashell runs with a generated panel (a system
 # tray holding volume and clipboard; floating and thickness as your first panel) on a plain desktop, or
@@ -13,6 +15,9 @@ set -eu
 . "$(dirname "$0")/common.sh"
 OUT=$(realpath -m "${1:?usage: popup.sh OUT.png [APPLET]}"); APPLET="${2:-volume}"
 prepare
+if [ -n "${SECONDS_CAPTURED:-}" ]; then
+    TOOL_PYTHON=$(pil_python); export TOOL_PYTHON SECONDS_CAPTURED REFRESH="${REFRESH:-120000}"; rm -f "$WORK/record.mkv"
+fi
 cp "$HOME/.config/plasmashellrc" "$WORK/cfg/" 2>/dev/null || true  # its [Updates] list skips update scripts
 rm -rf "$WORK/cache" "$WORK/state" && mkdir -p "$WORK/cache" "$WORK/state"
 
@@ -111,3 +116,7 @@ quitting=$(grep -vxFf "$WORK/app-running.log" "$WORK/app.log" | grep -E "$patter
 echo "plasmashell warnings while running:"; echo "${running:-none}" | sed 's/^/  /'
 echo "plasmashell warnings while quitting:"; echo "${quitting:-none}" | sed 's/^/  /'
 crop_to_changes "$OUT"
+if [ -n "${SECONDS_CAPTURED:-}" ]; then
+    [ -s "$WORK/record.mkv" ] || die "nothing recorded (see $WORK/grab.log)"
+    mv "$WORK/record.mkv" "${OUT%.*}.mkv"
+fi

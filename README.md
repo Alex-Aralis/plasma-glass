@@ -206,7 +206,8 @@ by them. The edge runs a little in from the rim in gentle bends and the floor is
 run faster where it's deeper), so waves don't set out or come back ruler-straight.
 
 "Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has a switch for where the light on
-the glass's rim comes from (a fixed side, or the pointer), its brightness and width, and a slider for each of the
+the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
+corners are, how far it stretches as it moves, how popups join), and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -264,6 +265,9 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `saturation` | 0.8 | 0-1 |
 | | `bevelWidth`, `bevelRefraction`, `bevelDispersion`, `bevelSharpness` | 24, 0, 0, 0 | a bevel as the dark glass's (off: flat) |
 | `[DarkFrost]` | the same keys as `[Light]` | the same, but `saturation` 1 | Liquid Glass Dark Frost's glass |
+| `[Shape]` | `soft` | 1 | how soft the glass's corners are: 0 plain quarter circles, 1 they start to turn much earlier (0-1) |
+| | `stretch` | 1 | how far the edges trail as the glass moves, and wobble as it stops (0-1.5; 0: stiff) |
+| | `merge` | 1 | how strongly notification popups run together with their neighbours as they come and move (0-1) |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
 `packet`, `frontNoise`, `[Light] layer`) are ignored.

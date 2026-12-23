@@ -1,6 +1,6 @@
 #version 140
 
-#include "sdf.glsl"
+#include "outline.glsl"
 
 // The blur behind a Liquid Glass surface (plasma-glass), seen through the glass's bevel: within bevel.x of
 // the edge the glass rounds off like a quarter circle, so it refracts the same frosted view as the rest of
@@ -17,8 +17,6 @@ uniform sampler2D sharpUnit; // the background as it is
 uniform mat4 colorMatrix;
 uniform float offset;
 uniform vec2 halfpixel;
-uniform vec4 box;          // the glass: centre and half size
-uniform vec4 cornerRadius; // top left, top right, bottom left, bottom right
 uniform float opacity;
 uniform vec2 size;         // the background's size
 uniform vec4 bevel;        // width, refraction, dispersion (device px), sharpness at the edge (0..1)
@@ -51,15 +49,14 @@ vec2 at(vec2 p)
     return vec2(p.x / size.x, 1.0 - p.y / size.y);
 }
 
-float outline(vec2 p)
-{
-    return sdfRoundedBox(p, box.xy, box.zw, cornerRadius);
-}
-
 void main(void)
 {
     float f = outline(vertex);
     float df = fwidth(f);
+    vec2 g = slope(f, vertex);
+    if (f > df || !isMine(vertex)) {
+        discard;
+    }
     float d = -f; // px inside the glass
 
     // which way the glass faces here, and how far it leans that way (the sine of its tilt); and how clear
@@ -70,8 +67,6 @@ void main(void)
     if (d < bevel.x) {
         // the bevel: out of the glass, across the outline; a quarter circle, so 1 at the edge and 0 where
         // the glass turns flat; clear as far as it leans
-        vec2 g = vec2(outline(vertex + vec2(0.5, 0.0)) - outline(vertex - vec2(0.5, 0.0)),
-                      outline(vertex + vec2(0.0, 0.5)) - outline(vertex - vec2(0.0, 0.5)));
         lean = g / max(length(g), 1e-4) * (1.0 - max(d, 0.0) / bevel.x);
         clear = length(lean);
     }

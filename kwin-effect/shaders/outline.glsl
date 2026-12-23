@@ -1,0 +1,97 @@
+// The outline of a Liquid Glass surface (plasma-glass): pasted into the shaders that draw it
+// (onscreen_bevel.frag, rim.frag, window.frag) by glassShader(), so they agree to the pixel. All in device px
+// from the top left of the background the effect took.
+//
+// Its corners are softer than quarter circles: the edge starts to turn earlier and bends more and more towards
+// the corner's middle (|x|^n + |y|^n, n about 3.7), so light runs round them without a break. While the glass
+// moves its edges trail behind, their middles more than their ends, as a drop's skin does; and two popups close
+// together join through a neck.
+
+#include "sdf.glsl"
+
+uniform vec4 box;          // the glass: centre and half size (past the screen's edge where it meets it)
+uniform vec4 cornerRadius; // as the style draws them: top left, top right, bottom left, bottom right
+uniform float soft;        // how soft the corners are: 0 as the style draws them, 1 all the way
+uniform vec4 pull;         // how far out each edge has been pulled: left, top, right, bottom
+uniform vec4 bulge;        // and how much further its middle has
+uniform int nexts;         // the glass next to it: how many, and theirs of the same
+uniform vec4 nextBox[2];
+uniform vec4 nextRadius[2];
+uniform vec4 nextPull[2];
+uniform vec4 nextBulge[2];
+uniform vec4 neck[2];      // from how far apart they pull together, along the middle of the neck; where that
+                           // is; half its width; and 1 if they're side by side (0: one above the other)
+uniform vec2 share;        // px to tell whose a pixel halfway between is
+
+// px outside a box with soft corners
+float softBox(vec2 p, vec2 extents, vec4 radius)
+{
+    float r = p.x > 0.0 ? (p.y < 0.0 ? radius.y : radius.w) : (p.y < 0.0 ? radius.x : radius.z);
+    // how far along the edges the corner reaches, and how far in from both its middle lies: at soft 0 a
+    // quarter circle's; where the glass is too thin for that reach, it's rounder and lies as far in
+    float reach = min(r * (1.0 + 1.15 * soft), min(extents.x, extents.y));
+    vec2 q = abs(p) - extents + reach;
+    if (reach < 0.01 || min(q.x, q.y) <= 0.0) {
+        return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - reach;
+    }
+    float n = -0.693147 / log(1.0 - min(r * (0.292893 + 0.05 * soft) / reach, 0.5));
+    float l = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
+    // l isn't a distance: how fast it grows, near the edge
+    float grows = length(pow(q / l, vec2(n - 1.0)));
+    return (l - reach) / mix(1.0, grows, min(l / reach, 1.0));
+}
+
+// px outside one glass, on its own
+float glassShape(vec2 at, vec4 around, vec4 radius, vec4 pulled, vec4 bulged)
+{
+    vec2 p = at - around.xy;
+    vec2 t = clamp(p / around.zw, -1.0, 1.0);
+    vec4 out4 = pulled + bulged * (1.0 - vec4(t.y, t.x, t.y, t.x) * vec4(t.y, t.x, t.y, t.x));
+    p -= t * t * vec2(p.x > 0.0 ? out4.z : -out4.x, p.y > 0.0 ? out4.w : -out4.y);
+    return softBox(p, around.zw, radius);
+}
+
+float ownShape(vec2 at)
+{
+    return glassShape(at, box, cornerRadius, pull, bulge);
+}
+
+float nextShape(int i, vec2 at)
+{
+    return glassShape(at, nextBox[i], nextRadius[i], nextPull[i], nextBulge[i]);
+}
+
+// px outside the glass, with what it's joined to
+float outline(vec2 at)
+{
+    float f = ownShape(at);
+    for (int i = 0; i < nexts; ++i) {
+        float across = ((neck[i].w > 0.5 ? at.y : at.x) - neck[i].y) / max(neck[i].z, 1.0);
+        float k = neck[i].x * exp(-across * across);
+        if (k > 0.01) {
+            float next = nextShape(i, at);
+            float h = max(k - abs(f - next), 0.0) / k;
+            f = min(f, next) - h * h * k * 0.25;
+        }
+    }
+    return f;
+}
+
+// Which way f, a distance worked out at p for every pixel, grows, and how fast: from the pixels beside this one,
+// as working it out four more times would cost far more
+vec2 slope(float f, vec2 p)
+{
+    return dFdx(f) * dFdx(p) / max(dot(dFdx(p), dFdx(p)), 1e-6) + dFdy(f) * dFdy(p) / max(dot(dFdy(p), dFdy(p)), 1e-6);
+}
+
+// Each of two joined glasses draws what's nearer to it. Halfway they'd both be as near, so one gives way.
+bool isMine(vec2 at)
+{
+    float f = nexts > 0 ? ownShape(at) : 0.0;
+    for (int i = 0; i < nexts; ++i) {
+        if (f >= nextShape(i, at) + (i == 0 ? share.x : share.y)) {
+            return false;
+        }
+    }
+    return true;
+}

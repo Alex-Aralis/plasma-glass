@@ -478,6 +478,30 @@ change different files), and each repo's check applies the other's installed pat
   pointer can't redraw just the rims: a window is redrawn only if the light has turned visibly seen from it
   (`rimChanges`), and never for a panel beneath a full-screen window. In the preview on the laptop (five popups and
   the panel, a pointer sweeping): KWin's render time 2.2 ms a frame fixed, 2.9 following the pointer.
+- **The glass's shape is the effect's too** (2026-12-23, the same request, "go for it in phases"). Softer corners
+  don't fit the style's 9-slice frame (at the reach they need, about 56 px, two don't fit across collapsed
+  KRunner's 70), and a frame can't stretch, so the window is drawn into a texture (`drawShaped()`, refreshed when
+  it's damaged) and from there with the outline of `shaders/outline.glsl`, which the bevel, the rim and
+  `window.frag` share (`glassShader()` pastes it in: KWin's `#include` only finds its own files). The style,
+  its blur mask and the frost layers in the plasma-workspace patch keep their 26 px arcs; the outline lies within
+  them at rest. `window.frag` first bent everything near the edge with the outline, and text there stretched with
+  the glass: now only the frame's hairline (2.5 px) follows it, what's further in stays put, and past the frame the
+  tint just inside its edge goes on.
+  - The edges are springs (`stepSkin()`), each with a softer one for its middle, dragged along by the glass's own
+    speed, including where another effect slides it (KWin slides notifications in: `shift`). While the glass
+    changes size they're held to it (`held`): KRunner's results reach its very edge as they unfold and were
+    smeared past it. Docks and tooltips keep still.
+  - Popups within 36 px join: a smooth minimum of the two outlines, as strong as a Gaussian across the neck, so it
+    thins to its middle and snaps. Each window draws the half nearer to it (`isMine()`), and neither its glass nor
+    its shadow over the other's. The one beneath is drawn first, so it has to guess where the other is this frame
+    (`shiftAt()`). Both take the background past their frames for that (`s_shapeMargin`), but only while it moves
+    and all of it is repainted: at rest KWin repaints a background effect only as far as its window's frame, and
+    the rest would go stale.
+  - Render time on the laptop, five popups and the panel, all lit from a sweeping pointer (the worst case): about
+    1.1 ms over the rim light alone (5.4 ms to 6.5, medians of four runs each, interleaved; the iGPU's clock moves
+    single runs by more). Five outlines per pixel for the bevel's slope cost more than the shape did; the screen
+    derivatives of one do.
+  - `SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify` records popups coming, joining and going.
 - **Liquid Glass Tuning showed the defaults, not the saved settings, whenever it opened** (until 2026-12-23):
   its bindings read `store.value()` before `Settings.location` was set. Every control reads its value in
   `Component.onCompleted` now.
