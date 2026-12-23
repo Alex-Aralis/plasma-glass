@@ -517,15 +517,22 @@ change different files), and each repo's check applies the other's installed pat
     full size"), so its contents show while it still hangs on. Being full size away from its place, it goes a dozen px
     past it, which `reach()` counts in; next to a panel it's drawn out less for that (`drawnOut()`). `s_splitSnap`,
     `s_splitPinch` and `s_splitSettleAt` move together with `s_splitGrow`.
-  - The neck starts as wide as the drop and its sides close in from there on the point it pinches off at (the user drew
-    it, the same day: "have the neck move in like this instead of starting small"). It pulls as much all over its
-    middle (`level`) and falls off only over the last `s_splitSide`, so its sides keep their round shape as they move,
-    however wide it is. `neckHere()` keeps the pull between the two near edges: through a thin drop (KRunner) it would
-    dent the far one, below the neck's sides.
+  - **It stands on its source with all its width till then** (the user drew both, the same day: "have the neck move in
+    like this instead of starting small", "keep the emerging element fully connect until later"): its sides run
+    straight down and flare out into a foot (`s_splitFoot`, less for a small drop), and only from `s_splitPinch` on do
+    the neck's sides close in, from there to the point it pinches off at (`closed()`). For that the corners it stands
+    on are tight (`bubbleCorners()`), and get round as the neck's sides pass them.
+  - The neck pulls as much all over its middle (`level`) and falls off only over the last `s_splitSide`, so its sides
+    keep their round shape as they move, however wide it is. `neckHere()` keeps the pull between the two near edges:
+    through a thin drop (KRunner) it would dent the far one. A thin one also stays closer to its source while it
+    stands (`stand` in `box()`) and is pulled no more than it has room for (`most`): or its sides get a notch, or, with
+    the gap too wide for the pull, a bright line runs along the middle of the neck.
   - It draws outside the window, over to its source (`reach()`): repainted each frame from `postPaintScreen()`, and in
     the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
     that area isn't being painted (the first frame) it stays inside the frame.
   - The window's text is kept out of the neck (`window.frag`: `in1`).
+  - Glass whose `reach()` isn't all being painted is drawn without its blur outside the frame, with a seam there: so a
+    recorded area has to take it all in, to the screen's edge.
   - **The preview's recordings don't show what the screen shows**: each frame is a KWin screenshot, which repaints
     everything, while the screen only repaints what changed. Leftovers and clipping only show in the output's own
     frames: a debug build that reads them back in `paintScreen()` (`renderTarget.framebuffer()`) with no recorder

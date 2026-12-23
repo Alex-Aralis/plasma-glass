@@ -77,7 +77,7 @@ float neckHere(int i, vec2 at)
     // both px past the near edge: x: into the source, y: into the drop; and half as deep as each is
     vec2 deep = sideways ? vec2(source.z, drop.z) : vec2(source.w, drop.w);
     vec2 past = sign(over[i]) * (sideways ? vec2(at.x - source.x, drop.x - at.x) : vec2(at.y - source.y, drop.y - at.y)) + deep;
-    vec2 here = 1.0 - smoothstep(vec2(0.0), vec2(0.6, 1.2) * deep, past);
+    vec2 here = 1.0 - smoothstep(vec2(0.0, 0.5) * deep, vec2(0.6, 2.0) * deep, past);
     return here.x * here.y;
 }
 

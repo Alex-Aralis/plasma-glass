@@ -184,21 +184,23 @@ static constexpr double s_splitDrop = 15;
 static constexpr double s_splitReach = 36;
 static constexpr double s_splitReachFar = 56;
 static constexpr double s_splitSide = 32;
-static constexpr double s_splitPinch = 0.2;
-static constexpr double s_splitSnap = 0.5;
+static constexpr double s_splitPinch = 0.34;
+static constexpr double s_splitSnap = 0.58;
 static constexpr double s_splitOut = 14;
-static constexpr double s_splitGrow = 14;
-static constexpr double s_splitWiden = 15;
+static constexpr double s_splitGrow = 15;
+static constexpr double s_splitWiden = 16;
 static constexpr double s_splitSettle = 17;
 static constexpr double s_splitOutAt = 0.03;
 static constexpr double s_splitGrowAt = 0.05;
 static constexpr double s_splitWidenAt = 0.02;
-static constexpr double s_splitSettleAt = 0.46;
-static constexpr double s_splitTime = 0.85;
-static constexpr double s_splitBack = 0.44;
-// how far past the frame's sides the neck's foot may spread; how far off the screen its edge is taken to be, so that
-// no light runs along it; and how far the drop's front bulges out while it's small, at most
-static constexpr double s_splitFoot = 48;
+static constexpr double s_splitSettleAt = 0.54;
+static constexpr double s_splitTime = 0.92;
+static constexpr double s_splitBack = 0.48;
+// how far past the drop's sides the foot it stands on flares out, at most; how round its corners there are where the
+// frame has none; how far off the screen its edge is taken to be, so that no light runs along it; and how far the
+// drop's front bulges out while it's small, at most
+static constexpr double s_splitFoot = 88;
+static constexpr double s_splitCorner = 12;
 static constexpr double s_splitEdge = 2;
 static constexpr double s_splitDome = 20;
 // how deep the style's hairline goes in from its frame's edge (logical px): that much follows the outline
@@ -348,9 +350,11 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
         const double on = this->on(t);
         const bool upright = side % 2;
         const double depth = upright ? frame.height() : frame.width(), width = upright ? frame.width() : frame.height();
-        // out of the source: from hidden in it, as far as it's drawn out, and from there to its place
-        const double from = -2 * drop - 4;
-        const double drawn = between(from, drawnOut(), springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt));
+        // out of the source: from hidden in it, as far as it's drawn out, and from there to its place (one that's thin
+        // stays close to it while it stands on it, and is drawn out as the neck closes)
+        const double from = -2 * drop - 4, out = drawnOut(), stand = std::min(out, 0.3 * depth);
+        const double drawn = between(from, stand, springOpen(on - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt))
+            + (out - stand) * springOpen(on - s_splitPinch, s_splitOut, s_splitTime - s_splitPinch);
         const double near = between(drawn, gap, springOpen(on - s_splitSettleAt, s_splitSettle, s_splitTime - s_splitSettleAt));
         const double far = near + between(2 * drop, depth, upright ? open.height() : open.width());
         // and along it
@@ -377,6 +381,11 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
                  QPointF(between(x + radius, frame.right(), open.width()), between(y + radius, frame.bottom(), open.height())));
 }
 
+double LiquidGlassBubble::closed(double t) const
+{
+    return smoothStep(s_splitPinch, s_splitSnap, on(t));
+}
+
 LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) const
 {
     const double on = this->on(t);
@@ -384,11 +393,14 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pul
     const RectF drop = box(frame, t);
     const double low = upright ? drop.left() : drop.top(), high = upright ? drop.right() : drop.bottom();
     const double apart[] = {drop.left() - (frame.left() - gap), drop.top() - (frame.top() - gap), frame.right() + gap - drop.right(), frame.bottom() + gap - drop.bottom()};
-    // It's as wide as the drop at first, and its sides close in on where that came out, but off the drop's corners
+    // The drop stands on it with all its width at first; then its sides close in on where that came out, but off the
+    // drop's corners
     const double from = upright ? frame.left() + std::clamp(at.x() * frame.width(), span[0], span[1]) : frame.top() + std::clamp(at.y() * frame.height(), span[0], span[1]);
     const double in = std::min(40.0, (high - low) / 2);
-    const double to = std::clamp(from, low + in, high - in), closed = smoothStep(s_splitPinch, s_splitSnap, on);
-    const double left = low + (to - low) * closed, right = high + (to - high) * closed;
+    const double to = std::clamp(from, low + in, high - in), closed = this->closed(t);
+    // (it flares out where it stands on the source, the less the smaller the drop is)
+    const double flare = std::min(s_splitFoot, 0.3 * (high - low));
+    const double left = low - flare + (to - low + flare) * closed, right = high + flare + (to - high - flare) * closed;
     // Halfway along they meet where they pull together from twice as far apart as they are. That's the same all
     // over the neck's level middle and falls off to its sides (outline.glsl), so this is as strong as it takes to
     // have the neck `half` wide there, past the level part: with none of it left the two are only just joined, and
@@ -396,7 +408,9 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pul
     const double half = std::min((right - left) / 2, s_splitSide), level = (right - left) / 2 - half;
     const double fall = 1.6 * half + 12;
     const double between = std::clamp(apart[side] - pulled, 0.0, 64.0);
-    const double strength = (2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half))
+    // (a thin drop's sides can't take a wide sweep up from its foot: no more than it has room for while it stands)
+    const double most = between + 0.9 * (upright ? drop.height() : drop.width()) + 300 * closed;
+    const double strength = std::min(most, std::max(2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half), flare * (1 - closed)))
         * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + 0.09, on));
     return LiquidGlassNeck{strength, (left + right) / 2, level, fall, !upright};
 }
@@ -449,16 +463,25 @@ bool LiquidGlassBubble::over(double t) const
 }
 
 // The corners a bubble's glass has in `box`: round while it's small, the frame's as it opens (where that's square,
-// against the screen's edge or a panel, it always is, but for a drop that isn't there yet: `all`)
-static BorderRadius bubbleCorners(const BorderRadius &frame, const RectF &box, const QSizeF &open, double soft, bool all)
+// against the screen's edge or a panel, it always is). One that splits off something is round all over while it
+// isn't there yet, but for the corners it stands on that with: those are tight till the neck's sides move in past
+// them, or it would draw in above its foot
+static BorderRadius bubbleCorners(const BorderRadius &frame, const RectF &box, const LiquidGlassBubble &bubble, double at, double soft)
 {
     // (shaders/outline.glsl makes a radius of this a circle, at that softness)
     const double round = std::min(box.width(), box.height()) / 2 * 0.292893 / (0.292893 + 0.05 * soft);
+    const QSizeF open = bubble.open(at);
     const double t = smoothStep(0.1, 1, std::min(open.width(), open.height()));
-    const auto corner = [&](double radius) {
-        return radius > 0 || all ? round + (radius - round) * t : 0;
+    const double past = bubble.splits ? smoothStep(0, 0.35, bubble.closed(at)) : 0;
+    // (each is between two sides)
+    const auto corner = [&](double radius, int one, int other) {
+        if (bubble.splits && (bubble.side == one || bubble.side == other)) {
+            const double tight = std::min(radius > 0 ? radius : s_splitCorner * (1 - t), s_splitCorner);
+            return std::min(tight + (radius - tight) * past, round);
+        }
+        return radius > 0 || bubble.splits ? round + (radius - round) * t : 0;
     };
-    return BorderRadius(corner(frame.topLeft()), corner(frame.topRight()), corner(frame.bottomRight()), corner(frame.bottomLeft()));
+    return BorderRadius(corner(frame.topLeft(), 0, 1), corner(frame.topRight(), 1, 2), corner(frame.bottomRight(), 2, 3), corner(frame.bottomLeft(), 3, 0));
 }
 
 static QMatrix4x4 colorTransformMatrix(qreal saturation, qreal contrast)
@@ -2682,7 +2705,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             return boxOf(rect, still, left, top, right, bottom);
         };
         const auto cornersOf = [&](const LiquidGlassBubble &bubble, const BorderRadius &corners, const RectF &box) {
-            return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble.open(m_frameTime), m_shape.soft, bubble.splits)).scaled(scale).toVector();
+            return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble, m_frameTime, m_shape.soft)).scaled(scale).toVector();
         };
         const QVector4D frameBox = ownBox(frame, true), frameCorners = bevelCorners.scaled(scale).toVector();
         outline.own = {bubbling ? ownBox(glass, false) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
