@@ -176,16 +176,16 @@ static constexpr double s_bubbleSink = 0.27;
 static constexpr double s_bubbleDraw = 0.86;
 static constexpr double s_bubbleContent = 0.88;
 // Splitting off (LiquidGlassBubble::splits): the drop's radius, at most (logical px); how far the source draws the
-// neck out before it's let go, and how far with a way to go; how wide the neck is at first (half of it); from when to when it pinches (s); how
-// fast the drop moves out, grows away from the source and along it, and springs to its place once let go (1/s), and
-// when it sets off on each (s); all of it for this long (s); and how long it takes to go back (s). It lets go
-// as it's all but full size: open to 95 % the neck is thin, at 98 % it breaks
+// neck out before it's let go, and how far with a way to go; how much of the neck to either side is round, not
+// level; from when to when its sides close in, from the drop's own to nothing (s); how fast the drop moves out,
+// grows away from the source and along it, and springs to its place once let go (1/s), and when it sets off on
+// each (s); all of it for this long (s); and how long it takes to go back (s). It lets go once it's full size
 static constexpr double s_splitDrop = 15;
 static constexpr double s_splitReach = 36;
 static constexpr double s_splitReachFar = 56;
-static constexpr double s_splitNeck = 64;
+static constexpr double s_splitSide = 32;
 static constexpr double s_splitPinch = 0.2;
-static constexpr double s_splitSnap = 0.45;
+static constexpr double s_splitSnap = 0.5;
 static constexpr double s_splitOut = 14;
 static constexpr double s_splitGrow = 14;
 static constexpr double s_splitWiden = 15;
@@ -193,9 +193,9 @@ static constexpr double s_splitSettle = 17;
 static constexpr double s_splitOutAt = 0.03;
 static constexpr double s_splitGrowAt = 0.05;
 static constexpr double s_splitWidenAt = 0.02;
-static constexpr double s_splitSettleAt = 0.41;
-static constexpr double s_splitTime = 0.8;
-static constexpr double s_splitBack = 0.42;
+static constexpr double s_splitSettleAt = 0.46;
+static constexpr double s_splitTime = 0.85;
+static constexpr double s_splitBack = 0.44;
 // how far past the frame's sides the neck's foot may spread; how far off the screen its edge is taken to be, so that
 // no light runs along it; and how far the drop's front bulges out while it's small, at most
 static constexpr double s_splitFoot = 48;
@@ -377,26 +377,28 @@ RectF LiquidGlassBubble::box(const RectF &frame, double t) const
                  QPointF(between(x + radius, frame.right(), open.width()), between(y + radius, frame.bottom(), open.height())));
 }
 
-QVector4D LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) const
+LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) const
 {
     const double on = this->on(t);
     const bool upright = side % 2;
     const RectF drop = box(frame, t);
     const double low = upright ? drop.left() : drop.top(), high = upright ? drop.right() : drop.bottom();
     const double apart[] = {drop.left() - (frame.left() - gap), drop.top() - (frame.top() - gap), frame.right() + gap - drop.right(), frame.bottom() + gap - drop.bottom()};
-    // it stays where it came out, but off the drop's corners
+    // It's as wide as the drop at first, and its sides close in on where that came out, but off the drop's corners
     const double from = upright ? frame.left() + std::clamp(at.x() * frame.width(), span[0], span[1]) : frame.top() + std::clamp(at.y() * frame.height(), span[0], span[1]);
     const double in = std::min(40.0, (high - low) / 2);
-    const double middle = std::clamp(from, low + in, high - in);
-    // Halfway along they meet where they pull together from twice as far apart as they are. That falls off from the
-    // neck's middle (outline.glsl), so this is as strong as it takes to have the neck `half` wide there: with none
-    // of it left the two are only just joined, and then let go
-    const double half = std::min((high - low) / 2, s_splitNeck) * (1 - smoothStep(s_splitPinch, s_splitSnap, on));
+    const double to = std::clamp(from, low + in, high - in), closed = smoothStep(s_splitPinch, s_splitSnap, on);
+    const double left = low + (to - low) * closed, right = high + (to - high) * closed;
+    // Halfway along they meet where they pull together from twice as far apart as they are. That's the same all
+    // over the neck's level middle and falls off to its sides (outline.glsl), so this is as strong as it takes to
+    // have the neck `half` wide there, past the level part: with none of it left the two are only just joined, and
+    // then let go
+    const double half = std::min((right - left) / 2, s_splitSide), level = (right - left) / 2 - half;
     const double fall = 1.6 * half + 12;
     const double between = std::clamp(apart[side] - pulled, 0.0, 64.0);
     const double strength = (2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half))
         * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + 0.09, on));
-    return QVector4D(strength, middle, fall, upright ? 0 : 1);
+    return LiquidGlassNeck{strength, (left + right) / 2, level, fall, !upright};
 }
 
 RectF LiquidGlassBubble::reach(const RectF &frame) const
@@ -517,6 +519,7 @@ void LiquidGlassEffect::OutlineLocations::find(GLShader *shader)
     nexts = shader->uniformLocation("nexts");
     share = shader->uniformLocation("share");
     over = shader->uniformLocation("over");
+    level = shader->uniformLocation("level");
 }
 
 void LiquidGlassEffect::OutlineLocations::set(GLShader *shader, const LiquidGlassOutline &outline, int count) const
@@ -532,6 +535,7 @@ void LiquidGlassEffect::OutlineLocations::set(GLShader *shader, const LiquidGlas
     shader->setUniform(nexts, count);
     shader->setUniform(share, outline.share);
     shader->setUniform(over, outline.over);
+    shader->setUniform(level, outline.level);
     for (int i = 0; i < count; ++i) {
         put(next[i], outline.next[i]);
         shader->setUniform(neck[i], outline.neck[i]);
@@ -1665,7 +1669,7 @@ RectF LiquidGlassEffect::glassOf(const EffectWindow *w, const BlurEffectData &da
 }
 
 // The neck from a window that's splitting off to what it splits off
-QVector4D LiquidGlassEffect::neckOf(const EffectWindow *w, const BlurEffectData &data) const
+LiquidGlassNeck LiquidGlassEffect::neckOf(const EffectWindow *w, const BlurEffectData &data) const
 {
     const int side = data.bubble.side;
     return data.bubble.neck(frameOf(w, data), m_frameTime, data.skin.pull[side] + data.skin.bulge[side]);
@@ -2548,7 +2552,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         bool sideways; // side by side, not one above the other
         double joined; // 0..1
         int over = 0; // 1: this one splits off that; 2: that one off this; and then
-        QVector4D neck; // is LiquidGlassBubble::neck()
+        LiquidGlassNeck neck; // is LiquidGlassBubble::neck()
     };
     QList<NextGlass> nextTo;
     if (liquidGlass && w->isDock() && m_windowPass.shader) {
@@ -2691,8 +2695,9 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             const int i = outline.nexts++;
             outline.joined = outline.joined || n.joined > 0;
             if (n.over) {
-                const double from = n.neck.w() > 0.5 ? backgroundRect.y() : backgroundRect.x();
-                outline.neck[i] = QVector4D(n.neck.x() * scale, (n.neck.y() - from) * scale, n.neck.z() * scale, n.neck.w());
+                const double from = n.neck.sideways ? backgroundRect.y() : backgroundRect.x();
+                outline.neck[i] = QVector4D(n.neck.strength * scale, (n.neck.middle - from) * scale, n.neck.fall * scale, n.neck.sideways ? 1 : 0);
+                outline.level[i] = n.neck.level * scale;
                 const int side = (n.over == 1 ? bubble : n.info->bubble).side;
                 outline.over[i] = side < 2 ? -n.over : n.over;
                 if (n.over == 1) {

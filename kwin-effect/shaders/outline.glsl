@@ -21,7 +21,8 @@ uniform vec4 nextRadius[3];
 uniform vec4 nextPull[3];
 uniform vec4 nextBulge[3];
 uniform vec4 neck[3];      // from how far apart they pull together, along the middle of the neck; where that
-                           // is; half its width; and 1 if they're side by side (0: one above the other)
+                           // is; how soon it falls off to its sides; and 1 if they're side by side (0: one above the other)
+uniform vec3 level;        // half as far as they pull together as much as in its middle, before it falls off
 uniform vec3 share;        // px to tell whose a pixel halfway between is
 uniform vec3 over;         // 1: this glass splits off that one; 2: that one splits off this; 0: neither. Below 0 if
                            // what it splits off is to the left or above
@@ -66,14 +67,18 @@ float nextShape(int i, vec2 at)
     return glassShape(at, nextBox[i], nextRadius[i], nextPull[i], nextBulge[i]);
 }
 
-// How much of the neck to what a glass splits off there is at `at`, by how far past that one's near edge it is: it
-// joins there, not round the back
+// How much of the neck to what a glass splits off there is at `at`: they join between that one's near edge and the
+// glass's own, not round the back of either (a thin glass would swell on its far side too)
 float neckHere(int i, vec2 at)
 {
-    vec4 source = abs(over[i]) > 1.5 ? box : nextBox[i];
+    bool ours = abs(over[i]) > 1.5; // (this one is the source)
+    vec4 source = ours ? box : nextBox[i], drop = ours ? nextBox[i] : box;
     bool sideways = neck[i].w > 0.5;
-    float past = sign(over[i]) * ((sideways ? at.x : at.y) - (sideways ? source.x : source.y)) + (sideways ? source.z : source.w);
-    return 1.0 - smoothstep(0.0, 0.6 * (sideways ? source.z : source.w), past);
+    // both px past the near edge: x: into the source, y: into the drop; and half as deep as each is
+    vec2 deep = sideways ? vec2(source.z, drop.z) : vec2(source.w, drop.w);
+    vec2 past = sign(over[i]) * (sideways ? vec2(at.x - source.x, drop.x - at.x) : vec2(at.y - source.y, drop.y - at.y)) + deep;
+    vec2 here = 1.0 - smoothstep(vec2(0.0), vec2(0.6, 1.2) * deep, past);
+    return here.x * here.y;
 }
 
 // px outside the glass, with what it's joined to
@@ -81,7 +86,7 @@ float outline(vec2 at)
 {
     float f = ownShape(at);
     for (int i = 0; i < nexts; ++i) {
-        float across = ((neck[i].w > 0.5 ? at.y : at.x) - neck[i].y) / max(neck[i].z, 1.0);
+        float across = max(abs((neck[i].w > 0.5 ? at.y : at.x) - neck[i].y) - level[i], 0.0) / max(neck[i].z, 1.0);
         float k = neck[i].x * exp(-across * across);
         if (over[i] != 0.0) {
             k *= neckHere(i, at);

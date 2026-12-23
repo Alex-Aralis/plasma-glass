@@ -513,10 +513,15 @@ change different files), and each repo's check applies the other's installed pat
   - The neck: two shapes meet halfway once the smooth minimum's strength is twice their distance, so `neck()` works
     out the strength from the width it's to have, and it breaks exactly where that reaches 0. It counts the skin's
     stretch in (`pulled`), or it would break early or late.
-  - It lets go when it's all but full size (the user, the same day: "have the split happen closer to when the elements
-    are full size"): thin at 95 % open, broken at 98 %, so its contents show while it still hangs on. Being full size
-    away from its place, it goes a dozen px past it, which `reach()` counts in; next to a panel it's drawn out less for
-    that (`drawnOut()`). `s_splitSnap`, `s_splitPinch` and `s_splitSettleAt` move together with `s_splitGrow`.
+  - It lets go when it's full size (the user, the same day: "have the split happen closer to when the elements are
+    full size"), so its contents show while it still hangs on. Being full size away from its place, it goes a dozen px
+    past it, which `reach()` counts in; next to a panel it's drawn out less for that (`drawnOut()`). `s_splitSnap`,
+    `s_splitPinch` and `s_splitSettleAt` move together with `s_splitGrow`.
+  - The neck starts as wide as the drop and its sides close in from there on the point it pinches off at (the user drew
+    it, the same day: "have the neck move in like this instead of starting small"). It pulls as much all over its
+    middle (`level`) and falls off only over the last `s_splitSide`, so its sides keep their round shape as they move,
+    however wide it is. `neckHere()` keeps the pull between the two near edges: through a thin drop (KRunner) it would
+    dent the far one, below the neck's sides.
   - It draws outside the window, over to its source (`reach()`): repainted each frame from `postPaintScreen()`, and in
     the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
     that area isn't being painted (the first frame) it stays inside the frame.

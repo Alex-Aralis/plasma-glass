@@ -103,6 +103,7 @@ struct LiquidGlassOutline
     bool joined = false; // to any of them, now; if not, only its shadow has to mind them
     Shape next[3];
     QVector4D neck[3];
+    QVector3D level;
     QVector3D share;
     QVector3D over; // 1: it splits off that one; 2: that one splits off it (below 0: to the left of it or above)
 };
@@ -132,6 +133,17 @@ struct LiquidGlassSkin
     double shiftTime = -1;
     double opacity = 1;
     QPointF shiftAt(double t) const;
+};
+
+// what joins a glass to what it splits off: from how far apart they pull together, about the middle of it; where
+// that is, along the source; how far to either side it's as much; and how soon it falls off from there
+struct LiquidGlassNeck
+{
+    double strength = 0;
+    double middle = 0;
+    double level = 0;
+    double fall = 0;
+    bool sideways = false; // they're side by side
 };
 
 // a window coming up out of the screen as a bubble, and sinking back into one as it closes, where KWin would
@@ -164,7 +176,7 @@ struct LiquidGlassBubble
     double drawnOut() const; // how far off its source it goes before it's let go
     // the neck, as shaders/outline.glsl takes it but in logical px on the desktop: `pulled`: how far the drop's skin
     // reaches towards the source
-    QVector4D neck(const RectF &frame, double t, double pulled) const;
+    LiquidGlassNeck neck(const RectF &frame, double t, double pulled) const;
     RectF reach(const RectF &frame) const; // all it may cover
 
     QSizeF open(double t) const; // how far open it is, each way (0: a drop, 1: the frame)
@@ -317,7 +329,7 @@ private:
     void riseAsBubble(EffectWindow *w, BlurEffectData &data);
     int sideOf(EffectWindow *w, const RectF &frame) const;
     void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
-    QVector4D neckOf(const EffectWindow *w, const BlurEffectData &data) const;
+    LiquidGlassNeck neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
     std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
@@ -355,7 +367,7 @@ private:
         Shape own;
         Shape next[3];
         int neck[3];
-        int soft, nexts, share, over;
+        int soft, nexts, level, share, over;
         void find(GLShader *shader);
         void set(GLShader *shader, const LiquidGlassOutline &outline, int count) const;
     };
