@@ -220,6 +220,7 @@ JS
                 || echo "could not invoke '$1'" >&2
             sleep 2
         fi
+        if [ -n "${HOVER_INPUT:-}" ]; then "$FAKEINPUT" <"$HOVER_INPUT"; sleep 1; fi  # then the pointer goes there
         ;;
     panel)
         "${PLASMASHELL:-plasmashell}" --no-respawn >"$WORK/app.log" 2>&1 &
@@ -269,7 +270,8 @@ JS
         esac
         ;;
 esac
-spectacle -b -n -f -o "$WORK/shots/app.png" >/dev/null 2>&1
+# POINTER=1: with the pointer in it
+spectacle -b -n -f ${POINTER:+-p} -o "$WORK/shots/app.png" >/dev/null 2>&1
 cp "$WORK/app.log" "$WORK/app-running.log"  # what the app logged before it was asked to quit
 
 # Services activated on this private bus (portals, keyring, activity manager...) outlive it unless

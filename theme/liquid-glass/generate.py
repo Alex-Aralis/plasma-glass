@@ -28,8 +28,10 @@ SHADOW = 40             # how far the shadow reaches beyond the frame
 SHADOW_ALPHA = 0.24
 FILL_TRANSLUCENT = 0.40  # glass tint over KWin's blur
 FILL_OPAQUE = 0.94       # compositing without blur
-RIM = {"top": 0.34, "side": 0.18, "bottom": 0.12}    # 1px specular edge (white), visible all round
-GLOW = {"top": 0.12, "side": 0.05, "bottom": 0.06}   # inner light band, fading inwards
+# a faint hairline (white) and inner band, even all round: the light on the rim, and which side it comes from, is
+# the Liquid Glass effect's (kwin-effect/shaders/rim.frag)
+RIM = {"top": 0.14, "side": 0.14, "bottom": 0.14}
+GLOW = {"top": 0.04, "side": 0.04, "bottom": 0.04}   # fading inwards
 GLOW_DEPTH = 14          # px the inner band reaches into the glass
 
 C = R
@@ -421,8 +423,8 @@ VARIANTS = {
         "settings": {  # brighter, more opaque glass; white rims so edges read on light wallpapers, kept
                        # even all round with little inner glow, so the glass looks flat, not bevelled
             "FILL_TRANSLUCENT": 0.62, "FILL_OPAQUE": 0.97, "SHADOW_ALPHA": 0.18,
-            "RIM": {"top": 0.60, "side": 0.48, "bottom": 0.40},
-            "GLOW": {"top": 0.12, "side": 0.06, "bottom": 0.05},
+            "RIM": {"top": 0.40, "side": 0.40, "bottom": 0.40},
+            "GLOW": {"top": 0.05, "side": 0.05, "bottom": 0.05},
             "FIELD": {"base_fill": 0.05, "base_rim": 0.10, "hover": 0.18, "focus": 0.30, "halo": 0.06},
             "HIGHLIGHT": {"hover": 0.05, "selected": 0.09, "selected+hover": 0.12},
             "SB_SLIDER": 0.30, "SB_HOVER": 0.50, "SB_TRACK": 0.06,
@@ -435,8 +437,8 @@ VARIANTS = {
         "settings": {  # a deeper tint than the dark glass's, so light text reads over the heavier frost; rims
                        # kept fairly even and little inner glow, as Light's, so the glass looks flat
             "FILL_TRANSLUCENT": 0.50,
-            "RIM": {"top": 0.24, "side": 0.16, "bottom": 0.12},
-            "GLOW": {"top": 0.06, "side": 0.03, "bottom": 0.03},
+            "RIM": {"top": 0.12, "side": 0.12, "bottom": 0.12},
+            "GLOW": {"top": 0.03, "side": 0.03, "bottom": 0.03},
         },
     },
 }

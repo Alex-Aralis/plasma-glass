@@ -99,6 +99,8 @@ kwriteconfig6 --file "$WORK/cfg/plasmashellrc" --group PlasmaViews --group "Pane
 kwriteconfig6 --file "$WORK/cfg/plasmashellrc" --group PlasmaViews --group "Panel 2" --group Defaults --key thickness "${thickness:-44}"
 fi
 
+# HOVER_INPUT=file: fakeinput commands sent once the popups are up, e.g. "move 900 400"
+if [ -n "${HOVER_INPUT:-}" ]; then FAKEINPUT=$(fakeinput) && export FAKEINPUT; fi
 plasmashell_bus
 DBUS_CONFIG="$WORK/dbus.conf" XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" \
     run_session popup "$([ "$APPLET" = notify ] && echo notify || echo "activate widget $id")"

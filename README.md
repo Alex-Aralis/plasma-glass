@@ -12,8 +12,8 @@ notification cruft trimmed.
   Behavior on its Focus tab, "tap to click" the Touchpad page. Keyboard shortcuts too, with their keys:
   "maximize window" shows Meta+Up and opens the Shortcuts page searching for it, with its keys open
   to change.
-- **Liquid Glass Plasma Style.** Translucent popups over KWin's blur: 18 px corners, a light rim along
-  the top, a soft shadow, glassy search fields, list highlights and scrollbars, and quiet header
+- **Liquid Glass Plasma Style.** Translucent popups over KWin's blur: rounded corners, a rim that catches
+  the light (from the top left, or from the pointer as it moves: a switch in Liquid Glass Tuning), a soft shadow, glassy search fields, list highlights and scrollbars, and quiet header
   bands in applet popups. The panel is the same glass, floating or docked: a rounded bar with 16 px
   corners while it floats, and flush against the screen's edge once a maximized window docks it, glass
   still (the style turns off Plasma's adaptive transparency, which made a docked panel opaque). Docked,
@@ -205,7 +205,8 @@ liquid's edge (as much as you set), cross and interfere, and die down; KWin bend
 by them. The edge runs a little in from the rim in gentle bends and the floor is a little uneven (waves
 run faster where it's deeper), so waves don't set out or come back ruler-straight.
 
-"Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has a slider for each of the
+"Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has a switch for where the light on
+the glass's rim comes from (a fixed side, or the pointer), its brightness and width, and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -246,6 +247,11 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `floorScale` | 220 | px, how long the floor's swells are |
 | | `click` | 1 | how hard a click presses down on the liquid of the glass it lands on (the panel, its popups, KRunner) while the button is held (0: clicks don't) |
 | | `clickWidth` | 24 | px, how wide the press is (the radius of a Gaussian) |
+| `[Rim]` | `followPointer` | false | the light on every glass's rim comes from the pointer and moves with it, rather than from a fixed side |
+| | `angle` | -45 | where the fixed light comes from, degrees clockwise from the top (-45: the top left) |
+| | `strength` | 1 | how bright it is (0: only the style's faint hairline) |
+| | `opposite` | 0.5 | how much of it shows again on the far side, where it leaves the glass (0-1) |
+| | `width` | 1.2 | px, the bright line's |
 | `[Glass]` | `frost` | 2 | blur strength 1-15, never more than KWin's Blur setting |
 | | `bevelWidth` | 24 | px |
 | | `refraction` | 9 | px |

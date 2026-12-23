@@ -14,6 +14,8 @@
 #   KWIN_EFFECT=repo   the Liquid Glass effect built from this checkout (tools/kwin-effect.sh build) in place of
 #                      the built-in blur; KWIN_EFFECT=dir: the one under dir/kwin/effects/plugins. Unset, the
 #                      preview's KWin takes the installed one, as yours does, if there is one
+#   GLASS="Group/key=value ..."  settings for the glass over your plasma-glassrc, e.g. "Rim/followPointer=true"
+#                      (GLASSRC=default: over the defaults, without yours)
 #   SWITCH="FROM TO"   global themes (krunner.sh): KRunner starts on FROM, then TO is applied with its
 #                      results showing, as KDE's Dark Mode switch does; OUT-before.png is just before,
 #                      e.g. SWITCH="plasma-glass.liquid-glass plasma-glass.liquid-glass-light"
@@ -60,6 +62,11 @@ prepare() {
     # kglobalshortcutsrc: your keys, where global shortcuts are on (session.sh)
     for f in kdeglobals krunnerrc kwinrc breezerc kcminputrc plasma-glassrc kglobalshortcutsrc; do
         [ -f "$HOME/.config/$f" ] && cp "$HOME/.config/$f" "$WORK/cfg/"
+    done
+    [ "${GLASSRC:-}" != default ] || rm -f "$WORK/cfg/plasma-glassrc"
+    for setting in ${GLASS:-}; do
+        key="${setting%%=*}"
+        kwriteconfig6 --file "$WORK/cfg/plasma-glassrc" --group "${key%%/*}" --key "${key#*/}" "${setting#*=}"
     done
     name="$STYLE"
     case "$STYLE" in

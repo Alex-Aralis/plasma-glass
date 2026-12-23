@@ -464,6 +464,23 @@ change different files), and each repo's check applies the other's installed pat
   27 samples, 1.40 and 2.12-2.15); with the wallpaper scrolling and
   KRunner idle it went from 2.04 (no bevel, strength 15) to 2.25-2.28 (bevel, strength 4). Over a smooth
   wallpaper (Next) it hardly shows: tuned on ColorfulCups and a scrolling image of code.
+- **The light on the rim is the effect's** (2026-12-23, the user: "fluid" borders "closer to what apple has",
+  "give me a toggle for the lighting from pointer vs static"). `shaders/rim.frag`, drawn by `drawRim()` after
+  the window itself (the bevel pass is beneath the window's tint, which would dim it): a 1.2 px line and a 7 px
+  band inside it, as bright as the edge faces a point light. That's beside the glass on the side `[Rim] angle`
+  says, or the pointer (`followPointer`), which a critically damped follower trails (22/s). The far side shows
+  the light mirrored through the glass's middle, with its own falloff: faded by the distance from the light
+  itself, the glint at the opposite corner was lost. The liquid's waves lean the rim, read a little in from it
+  over a 15-tap patch: with one tap the glint broke off hard wherever the wandering shore cut in. The style
+  draws only a faint hairline and glow now, even all round (generate.py `RIM`, `GLOW`): lit from the top, as
+  before, they'd fight a light that moves. Docked panels get none (no corners). Any repaint that touches a
+  background effect's rect repaints all of it (`accumulateRepaints` in KWin's workspacescene.cpp), so a moving
+  pointer can't redraw just the rims: a window is redrawn only if the light has turned visibly seen from it
+  (`rimChanges`), and never for a panel beneath a full-screen window. In the preview on the laptop (five popups and
+  the panel, a pointer sweeping): KWin's render time 2.2 ms a frame fixed, 2.9 following the pointer.
+- **Liquid Glass Tuning showed the defaults, not the saved settings, whenever it opened** (until 2026-12-23):
+  its bindings read `store.value()` before `Settings.location` was set. Every control reads its value in
+  `Component.onCompleted` now.
 - **The liquid and the dark glass are tunable live** (2026-10-14, the user asked for a settings menu to
   fiddle with damping, aberration, strike location, speed, amplitude and width).
   `~/.config/plasma-glassrc` holds them: `[Ripple]` is the liquid's, which KWin reads itself

@@ -132,6 +132,15 @@ static constexpr double s_liquidFollow = 3;
 // the user's wave speed, so the dent trailed a press faster than the waves: 31 px behind at 1000 px/s), and the
 // liquid it pushes down goes out to a ring round it, as the wake (fluid.frag)
 static constexpr double s_clickFinger = 0.004;
+// The light on the rim (shaders/rim.frag): how fast it closes in on the pointer (1/s); how high above the
+// glass the pointer's light is, and how near it lights the rim whichever way that faces (logical px); how
+// deep the soft band inside the line reaches; how bright the line and the band are at most
+static constexpr double s_lightFollow = 22;
+static constexpr double s_lightHeight = 60;
+static constexpr double s_lightNear = 80;
+static constexpr double s_rimBand = 7;
+static constexpr double s_rimLine = 0.9;
+static constexpr double s_rimGlow = 0.2;
 
 // The corners a Liquid Glass frame rounds off a blur shape, by their radii (none: it's not one). A quarter
 // circle of radius r leaves r² (1 - π/4) of the square it's in out of the shape, so what the shape leaves
@@ -152,6 +161,18 @@ static BorderRadius liquidGlassCorners(const RegionF &shape, const RectF &bounds
     };
     return BorderRadius(radius(bounds.left(), bounds.top()), radius(bounds.right() - side, bounds.top()),
                         radius(bounds.right() - side, bounds.bottom() - side), radius(bounds.left(), bounds.bottom() - side));
+}
+
+// plasma-glass: where a follower is dt s on, and how fast it goes (it closes in on its target critically
+// damped, at omega 1/s; exact while the target holds, as it does between frames)
+static double followerAt(const LiquidGlassFollower &follower, double dt, double omega, double *velocity = nullptr)
+{
+    const double e0 = follower.x - follower.target;
+    const double k = std::exp(-omega * dt);
+    if (velocity) {
+        *velocity = (follower.v - omega * (follower.v + omega * e0) * dt) * k;
+    }
+    return follower.target + (e0 + (follower.v + omega * e0) * dt) * k;
 }
 
 // Seconds on the monotonic clock
@@ -268,6 +289,24 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_bevelOnscreenPass.sharpUnitLocation = m_bevelOnscreenPass.shader->uniformLocation("sharpUnit");
         m_bevelOnscreenPass.wavesUnitLocation = m_bevelOnscreenPass.shader->uniformLocation("wavesUnit");
         m_bevelOnscreenPass.rippleLocation = m_bevelOnscreenPass.shader->uniformLocation("ripple");
+    }
+    // without it, the rim has only the style's own hairline
+    m_rimPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
+                                                                         QStringLiteral(PLASMA_GLASS_SHADERS "onscreen_rounded.vert"),
+                                                                         QStringLiteral(PLASMA_GLASS_SHADERS "rim.frag"));
+    if (!m_rimPass.shader) {
+        qCWarning(KWIN_BLUR) << "Failed to load the Liquid Glass rim shader";
+    } else {
+        m_rimPass.mvpMatrixLocation = m_rimPass.shader->uniformLocation("modelViewProjectionMatrix");
+        m_rimPass.sizeLocation = m_rimPass.shader->uniformLocation("size");
+        m_rimPass.boxLocation = m_rimPass.shader->uniformLocation("box");
+        m_rimPass.cornerRadiusLocation = m_rimPass.shader->uniformLocation("cornerRadius");
+        m_rimPass.opacityLocation = m_rimPass.shader->uniformLocation("opacity");
+        m_rimPass.rimLocation = m_rimPass.shader->uniformLocation("rim");
+        m_rimPass.lightLocation = m_rimPass.shader->uniformLocation("light");
+        m_rimPass.fallLocation = m_rimPass.shader->uniformLocation("fall");
+        m_rimPass.wavesLocation = m_rimPass.shader->uniformLocation("waves");
+        m_rimPass.wavesUnitLocation = m_rimPass.shader->uniformLocation("wavesUnit");
     }
     m_fluidPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
                                                                            QStringLiteral(PLASMA_GLASS_SHADERS "vertex.vert"),
@@ -506,7 +545,17 @@ void LiquidGlassEffect::loadLiquidGlassSettings()
     m_liquid.click = number("click", 1, 0, 5);
     m_liquid.clickWidth = number("clickWidth", 24, 2, 200);
 
-    if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost) {
+    // [Rim]: the light on the glass's rim
+    const KConfigGroup rim = glassrc->group(QStringLiteral("Rim"));
+    RimLight rimLight;
+    rimLight.followPointer = rim.readEntry("followPointer", rimLight.followPointer);
+    rimLight.angle = rim.readEntry("angle", rimLight.angle);
+    rimLight.strength = std::clamp(rim.readEntry("strength", rimLight.strength), 0.0, 3.0);
+    rimLight.opposite = std::clamp(rim.readEntry("opposite", rimLight.opposite), 0.0, 1.0);
+    rimLight.width = std::clamp(rim.readEntry("width", rimLight.width), 0.5, 8.0);
+
+    if (bevel != m_bevel || frost != m_frost || light != m_light || darkFrost != m_darkFrost || rimLight != m_rimLight) {
+        m_rimLight = rimLight;
         m_bevel = bevel;
         m_frost = frost;
         m_light = light;
@@ -730,6 +779,27 @@ void LiquidGlassEffect::pointerMotion(PointerMotionEvent *event)
         m_motionInterval += (gap - m_motionInterval) * 0.1;
     }
     m_lastMotion = time;
+    if (m_rimLight.followPointer && m_rimLight.strength > 0 && (m_liquidGlass || m_frosted)) {
+        // the light on the rims goes after it: the glass that shows it differently is drawn again (all of it is
+        // blurred again for that, so only as far as it's to be seen)
+        if (std::abs(m_lightX.x - m_lightX.target) + std::abs(m_lightY.x - m_lightY.target) < 0.5) {
+            m_lightTime = std::max(m_lightTime, monotonicNow()); // it stood still: it sets off now, not at the last frame
+        }
+        m_lightX.target = event->position.x();
+        m_lightY.target = event->position.y();
+        const EffectWindow *active = effects->activeWindow();
+        for (auto &[w, data] : m_windows) {
+            if (!data.litFrom || w->isDeleted() || !w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop()) {
+                continue;
+            }
+            if (w->isDock() && active && active->isFullScreen() && active->screen() == w->screen()) {
+                continue; // beneath it
+            }
+            if (rimChanges(w->frameGeometry(), *data.litFrom, event->position)) {
+                w->addRepaintFull();
+            }
+        }
+    }
     // dragged: the press follows the pointer (off the glass, it presses on nothing), the last half second
     // kept for the liquid's steps to place it between
     if (!m_clickWindow || !(event->buttons & Qt::LeftButton)) {
@@ -944,6 +1014,24 @@ void LiquidGlassEffect::prePaintScreen(ScreenPrePaintData &data)
     // plasma-glass: the liquid runs up to when this frame shows, in steps as even as the screen's refreshes
     m_frameTime = data.frame ? std::chrono::duration<double>(data.frame->targetPageflipTime().time_since_epoch()).count() : monotonicNow();
 
+    if (m_rimLight.followPointer) {
+        // the light closes in on the pointer
+        if (m_lightTime < 0) {
+            const QPointF pointer = effects->cursorPos();
+            m_lightX = {pointer.x(), 0, pointer.x()};
+            m_lightY = {pointer.y(), 0, pointer.y()};
+            m_lightTime = m_frameTime;
+        } else if (m_frameTime > m_lightTime) {
+            const double dt = m_frameTime - m_lightTime;
+            for (LiquidGlassFollower *f : {&m_lightX, &m_lightY}) {
+                f->x = followerAt(*f, dt, s_lightFollow, &f->v);
+            }
+            m_lightTime = m_frameTime;
+        }
+    } else {
+        m_lightTime = -1;
+    }
+
     effects->prePaintScreen(data);
 }
 
@@ -969,10 +1057,130 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
 
 void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)
 {
+    m_rim.reset();
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
+    const std::optional<LiquidGlassRim> rim = std::exchange(m_rim, std::nullopt);
 
     // Draw the window over the blurred area
     effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+
+    // and the light on its rim over that
+    if (rim) {
+        drawRim(renderTarget, viewport, w, deviceRegion, *rim);
+    }
+}
+
+// Whether glass shows light from `to` otherwise than from `from`: as far as it turns, seen from the glass
+bool LiquidGlassEffect::rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const
+{
+    const double dx = std::max({glass.left() - to.x(), to.x() - glass.right(), 0.0});
+    const double dy = std::max({glass.top() - to.y(), to.y() - glass.bottom(), 0.0});
+    return std::hypot(to.x() - from.x(), to.y() - from.y()) > 0.005 * (std::hypot(dx, dy) + 80);
+}
+
+void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassRim &rim)
+{
+    const double scale = viewport.scale();
+    const RectF &glass = rim.glass;
+
+    // the light: the pointer, or a point off the glass's edge on the side it comes from, as far out as the
+    // glass is thick, so it fades along the edges leading away from there
+    QPointF light;
+    double height, fade, opposite = m_rimLight.opposite;
+    if (m_rimLight.followPointer) {
+        light = QPointF(m_lightX.x, m_lightY.x);
+        height = s_lightHeight;
+        fade = 320;
+        // over the glass, every edge faces away from it: they're lit from within
+        const double in = std::min({light.x() - glass.left(), glass.right() - light.x(), light.y() - glass.top(), glass.bottom() - light.y()});
+        opposite += (1 - opposite) * smoothStep(0, 40, in);
+        if (rimChanges(glass, light, QPointF(m_lightX.target, m_lightY.target))) {
+            w->addRepaintFull(); // it isn't there yet
+        }
+        rim.data->litFrom = light;
+    } else {
+        const double angle = m_rimLight.angle * M_PI / 180;
+        const double out = std::clamp(std::min(glass.width(), glass.height()), 40.0, 160.0);
+        const QPointF centre = glass.center();
+        // from the middle to the outline's box that way, and `out` past it
+        const double sx = std::sin(angle), sy = -std::cos(angle);
+        light = QPointF(centre.x() + std::clamp(sx * M_SQRT2, -1.0, 1.0) * glass.width() / 2 + sx * out,
+                        centre.y() + std::clamp(sy * M_SQRT2, -1.0, 1.0) * glass.height() / 2 + sy * out);
+        height = 0;
+        fade = std::clamp(0.75 * std::max(glass.width(), glass.height()), 160.0, 700.0);
+        rim.data->litFrom.reset();
+    }
+    const double dx = std::max({glass.left() - light.x(), light.x() - glass.right(), 0.0});
+    const double dy = std::max({glass.top() - light.y(), light.y() - glass.bottom(), 0.0});
+
+    // what of the glass is being painted
+    const Rect deviceRect = viewport.mapToDeviceCoordinates(glass.rounded()).rounded();
+    const RectF whole(0, 0, rim.background.width(), rim.background.height());
+    QList<RectF> rects;
+    if (deviceRegion == Region::infinite()) {
+        rects.append(whole);
+    } else {
+        for (const Rect &clip : deviceRegion.rects()) {
+            if (const RectF in = RectF(clip.translated(-deviceRect.topLeft())).intersected(whole); !in.isEmpty()) {
+                rects.append(in);
+            }
+        }
+    }
+    if (rects.isEmpty()) {
+        return;
+    }
+
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    vbo->reset();
+    vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
+    const int vertexCount = rects.size() * 6;
+    if (auto result = vbo->map<GLVertex2D>(vertexCount)) {
+        auto map = *result;
+        size_t i = 0;
+        for (const RectF &r : std::as_const(rects)) {
+            const QVector2D corners[] = {QVector2D(r.left(), r.top()), QVector2D(r.right(), r.bottom()), QVector2D(r.left(), r.bottom()),
+                                         QVector2D(r.left(), r.top()), QVector2D(r.right(), r.top()), QVector2D(r.right(), r.bottom())};
+            for (const QVector2D &p : corners) {
+                map[i++] = GLVertex2D{.position = p, .texcoord = QVector2D()};
+            }
+        }
+        vbo->unmap();
+    } else {
+        qCWarning(KWIN_BLUR) << "Failed to map vertex buffer";
+        return;
+    }
+
+    GLShader *shader = m_rimPass.shader.get();
+    ShaderManager::instance()->pushShader(shader);
+    QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
+    projectionMatrix.translate(rim.background.x(), rim.background.y());
+    const bool waves = rim.waves.x() > 0 && rim.data->wavesTexture;
+    shader->setUniform(m_rimPass.mvpMatrixLocation, projectionMatrix);
+    shader->setUniform(m_rimPass.sizeLocation, QVector2D(rim.background.width(), rim.background.height()));
+    shader->setUniform(m_rimPass.boxLocation, rim.box);
+    shader->setUniform(m_rimPass.cornerRadiusLocation, rim.corners);
+    shader->setUniform(m_rimPass.opacityLocation, rim.opacity);
+    shader->setUniform(m_rimPass.rimLocation, QVector4D(m_rimLight.width * scale, s_rimBand * scale, s_rimLine * m_rimLight.strength, s_rimGlow * m_rimLight.strength));
+    shader->setUniform(m_rimPass.lightLocation, QVector4D((light.x() - glass.x()) * scale, (light.y() - glass.y()) * scale, height * scale, std::hypot(dx, dy) * scale));
+    shader->setUniform(m_rimPass.fallLocation, QVector4D(fade * scale, opposite, 1.4, (m_rimLight.followPointer ? s_lightNear : 1.0) * scale));
+    // the liquid's edge wanders `shore` px in from the rim and as far again
+    const double inset = std::min(2 * m_liquid.shore + 6, 0.35 * std::min(glass.width(), glass.height()));
+    shader->setUniform(m_rimPass.wavesLocation, waves ? QVector3D(rim.waves.x(), rim.waves.y(), inset * scale) : QVector3D());
+    shader->setUniform(m_rimPass.wavesUnitLocation, 0);
+    shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    if (waves) {
+        rim.data->wavesTexture->bind();
+    }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    vbo->bindArrays();
+    vbo->draw(GL_TRIANGLES, 0, vertexCount);
+    vbo->unbindArrays();
+    glDisable(GL_BLEND);
+    if (waves) {
+        rim.data->wavesTexture->unbind();
+    }
+    ShaderManager::instance()->popShader();
 }
 
 GLTexture *LiquidGlassEffect::ensureNoiseTexture()
@@ -1009,18 +1217,6 @@ GLTexture *LiquidGlassEffect::ensureNoiseTexture()
     }
 
     return m_noisePass.noiseTexture.get();
-}
-
-// plasma-glass: where a follower is dt s on, and how fast it goes (it closes in on its target critically
-// damped, at omega 1/s; exact while the target holds, as it does between frames)
-static double followerAt(const LiquidGlassFollower &follower, double dt, double omega, double *velocity = nullptr)
-{
-    const double e0 = follower.x - follower.target;
-    const double k = std::exp(-omega * dt);
-    if (velocity) {
-        *velocity = (follower.v - omega * (follower.v + omega * e0) * dt) * k;
-    }
-    return follower.target + (e0 + (follower.v + omega * e0) * dt) * k;
 }
 
 // 0..1, the same for the same n
@@ -1767,6 +1963,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             frostSource = blurInfo.underlayTexture.get();
         }
     }
+    const QVector2D rimWaves = ripple;
     if (frosted) {
         ripple = QVector2D();
     }
@@ -1900,6 +2097,13 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             const float right = glass.right() >= screen.right() - 0.5 ? out : 0;
             const float bottom = glass.bottom() >= screen.bottom() - 0.5 ? out : 0;
             box = QVector4D((size.x() + right - left) / 2, (size.y() + bottom - top) / 2, (size.x() + left + right) / 2, (size.y() + top + bottom) / 2);
+        }
+
+        // the light on its rim goes over the window, once that's drawn (drawRim()); a docked panel has no rim
+        if (m_rimPass.shader && m_rimLight.strength > 0 && !bevelCorners.isNull()) {
+            m_rim = LiquidGlassRim{&blurInfo, glass, scaledBackgroundRect, box, bevelCorners.scaled(scale).toVector(), float(opacity), rimWaves};
+        } else {
+            blurInfo.litFrom.reset();
         }
 
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.mvpMatrixLocation, projectionMatrix);

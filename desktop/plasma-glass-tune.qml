@@ -75,6 +75,7 @@ Kirigami.ApplicationWindow {
         }
         side.set(0);
         stir.set(0);
+        followPointer.set(false);
     }
 
     // one setting: a slider, its value, and a button back to its default
@@ -88,7 +89,7 @@ Kirigami.ApplicationWindow {
         property int decimals: 0
         property string unit: ""
         property bool percent: false
-        property real value: key ? Number(store.value(key, fallback)) : fallback
+        property real value: fallback
         function show(v: real): string {
             return percent ? Math.round(v * 100) + "%" : v.toFixed(decimals) + (unit ? " " + unit : "");
         }
@@ -100,7 +101,12 @@ Kirigami.ApplicationWindow {
         function snap(v: real): real {
             return stepSize > 0 ? Number((Math.round(v / stepSize) * stepSize).toFixed(6)) : v;
         }
-        Component.onCompleted: window.tuners.push(tuner)
+        // the stored settings are read once everything is made: any earlier, `store` has no location yet, and
+        // gives the defaults
+        Component.onCompleted: {
+            value = Number(store.value(key, fallback));
+            window.tuners.push(tuner);
+        }
         spacing: Kirigami.Units.smallSpacing
         QQC2.Slider {
             Layout.fillWidth: true
@@ -156,6 +162,46 @@ Kirigami.ApplicationWindow {
                 Kirigami.FormData.label: "KRunner:"
                 text: "Keep stirring while this is open"
                 checked: true
+            }
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Light on the rim"
+            }
+            QQC2.Switch {
+                id: followPointer
+                Kirigami.FormData.label: "Light:"
+                text: "Comes from the pointer"
+                Component.onCompleted: checked = String(store.value("Rim/followPointer", "false")) === "true"
+                function set(on: bool): void {
+                    checked = on;
+                    window.put("Rim/followPointer", on);
+                }
+                onToggled: set(checked)
+            }
+            Hint { text: "Every glass edge lights up where it faces the pointer, and the light moves along the rims with it. Off, it comes from a fixed side, as set here. The laptop's battery lasts a little longer with it off: moving the pointer redraws the glass." }
+            Tuner {
+                Kirigami.FormData.label: "Fixed light from:"
+                enabled: !followPointer.checked
+                key: "Rim/angle"; fallback: -45; from: -180; to: 180; stepSize: 5; unit: "°"
+            }
+            Hint { text: "0 is straight above, -45 the top left, 45 the top right." }
+            Tuner {
+                Kirigami.FormData.label: "Brightness:"
+                key: "Rim/strength"; fallback: 1; from: 0; to: 2; stepSize: 0.05; percent: true
+            }
+            Tuner {
+                Kirigami.FormData.label: "Far side:"
+                key: "Rim/opposite"; fallback: 0.5; from: 0; to: 1; stepSize: 0.05; percent: true
+            }
+            Hint { text: "How much of the light shows again on the edges facing away from it, where it leaves the glass." }
+            Tuner {
+                Kirigami.FormData.label: "Line width:"
+                key: "Rim/width"; fallback: 1.2; from: 0.5; to: 4; stepSize: 0.1; decimals: 1; unit: "px"
+            }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "KRunner's liquid"
             }
             Hint { text: "KRunner's glass holds a liquid, simulated: while KRunner is busy a stretch of its rim pushes into it again and again, and when you move KRunner, or its dropdown opens or closes, the liquid sloshes. What's behind the glass bends under its waves." }
 
@@ -220,7 +266,7 @@ Kirigami.ApplicationWindow {
                 Kirigami.FormData.label: "Stir by:"
                 readonly property var keys: ["push", "press"]
                 model: ["Pushing the rim in", "Pressing on the surface"]
-                currentIndex: Math.max(0, keys.indexOf(String(store.value("Ripple/stir", "push"))))
+                Component.onCompleted: currentIndex = Math.max(0, keys.indexOf(String(store.value("Ripple/stir", "push"))))
                 function set(index: int): void {
                     currentIndex = index;
                     window.put("Ripple/stir", keys[index]);
@@ -233,7 +279,7 @@ Kirigami.ApplicationWindow {
                 Kirigami.FormData.label: "Side:"
                 readonly property var keys: ["left", "right", "top", "bottom"]
                 model: ["Left", "Right", "Top", "Bottom"]
-                currentIndex: Math.max(0, keys.indexOf(String(store.value("Ripple/side", "left"))))
+                Component.onCompleted: currentIndex = Math.max(0, keys.indexOf(String(store.value("Ripple/side", "left"))))
                 function set(index: int): void {
                     currentIndex = index;
                     window.put("Ripple/side", keys[index]);

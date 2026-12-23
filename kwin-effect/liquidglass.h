@@ -123,6 +123,21 @@ struct BlurEffectData
         double lag = -1;
         double seen = -1;
     } click;
+
+    /// where the light on its rim was when it was last drawn (px on the desktop)
+    std::optional<QPointF> litFrom;
+};
+
+// plasma-glass: a glass blur() has drawn, for the light on its rim to be drawn over the window
+struct LiquidGlassRim
+{
+    BlurEffectData *data;
+    RectF glass; // logical px
+    Rect background; // device px
+    QVector4D box; // its outline in the background (device px): centre and half size
+    QVector4D corners;
+    float opacity;
+    QVector2D waves; // what the liquid's slope and height are multiplied by (0: still)
 };
 
 class LiquidGlassEffect : public KWin::Effect, public InputEventSpy, protected QDBusContext
@@ -185,6 +200,8 @@ private:
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data);
     GLTexture *ensureNoiseTexture();
     void updateLiquidGlass();
+    void drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassRim &rim);
+    bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
     std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
     double liquidSettleTime(const RectF &glass) const;
@@ -228,6 +245,21 @@ private:
         int wavesUnitLocation;
         int rippleLocation;
     } m_bevelOnscreenPass;
+    // the light on its rim, over the window (shaders/rim.frag)
+    struct
+    {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation;
+        int sizeLocation;
+        int boxLocation;
+        int cornerRadiusLocation;
+        int opacityLocation;
+        int rimLocation;
+        int lightLocation;
+        int fallLocation;
+        int wavesLocation;
+        int wavesUnitLocation;
+    } m_rimPass;
     // the liquid: a step of one layer (shaders/fluid.frag), and its surface (shaders/surface.frag)
     struct
     {
@@ -324,6 +356,20 @@ private:
         double click = 1; // how hard a click presses on the liquid of the glass it lands on (0: not at all)
         double clickWidth = 24; // px: how wide the press is (a Gaussian's 1/e radius)
     } m_liquid;
+    // the light on the rim: plasma-glassrc's [Rim] group
+    struct RimLight
+    {
+        bool followPointer = false; // it comes from the pointer, not from a fixed side
+        double angle = -45; // degrees clockwise from the top: where it comes from while it's fixed
+        double strength = 1; // how bright (0: none)
+        double opposite = 0.5; // how much of it shows on the far side
+        double width = 1.2; // logical px: the bright line's
+        bool operator==(const RimLight &) const = default;
+    };
+    RimLight m_rimLight;
+    std::optional<LiquidGlassRim> m_rim; // the glass blur() has just drawn
+    LiquidGlassFollower m_lightX, m_lightY; // the light, trailing the pointer a little
+    double m_lightTime = -1; // s: when it was there
     EffectWindow *m_clickWindow = nullptr; // the window a held click presses on
     const BlurEffectData *m_loggedLiquid = nullptr; // KWIN_LIQUID_GLASS_CLICK_LOG: the liquid the last click pressed on
     double m_lastMotion = -1; // s: the pointer's last move, and how long it goes between reports while it
