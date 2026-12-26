@@ -2631,7 +2631,35 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/view.h b/krunner/view.h
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/shell/panelview.cpp b/shell/panelview.cpp
 --- a/shell/panelview.cpp
 +++ b/shell/panelview.cpp
-@@ -1754,11 +1754,18 @@
+@@ -1427,6 +1427,7 @@
+     if (!containment()) {
+         return;
+     }
++    const QRegion maskBefore = this->mask();
+ 
+     // Popups now align to the mask, without it they appear in the wrong position
+     // always create it and show blur and contrast when needed
+@@ -1486,6 +1487,19 @@
+     } else {
+         setMask(mask);
+     }
++
++    // plasma-glass: popups stand off this mask, but only look at it again when this window moves or their margin
++    // changes. Plasma's goes to 0 as a floating panel docks; here they float either way, so one that was open stayed
++    // where it was while the glass moved: touching it, or twice as far off
++    if (this->mask() != maskBefore) {
++        for (QWindow *window : QGuiApplication::topLevelWindows()) {
++            auto popup = qobject_cast<PlasmaQuick::PopupPlasmaWindow *>(window);
++            if (popup && popup->isVisible() && popup->visualParent() && popup->visualParent()->window() == this) {
++                QMetaObject::invokeMethod(popup, "queuePositionUpdate"); // (protected)
++                popup->update();
++            }
++        }
++    }
+ }
+ 
+ bool PanelView::canSetStrut() const
+@@ -1754,11 +1768,18 @@
                  if (m_floatingnessAnimation.state() != QAbstractAnimation::State::Running) {
                      return;
                  }
@@ -2650,7 +2678,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/shell/panelview.cpp b/shell/pan
              });
              connect(rootObject, SIGNAL(minPanelHeightChanged()), this, SLOT(updatePadding()));
              connect(rootObject, SIGNAL(minPanelWidthChanged()), this, SLOT(updatePadding()));
-@@ -1871,6 +1878,12 @@
+@@ -1871,6 +1892,12 @@
      return m_visibilityMode == PanelView::AutoHide || m_visibilityMode == PanelView::DodgeWindows;
  }
  
@@ -2663,7 +2691,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/shell/panelview.cpp b/shell/pan
  void PanelView::updateEnabledBorders()
  {
      if (!rootObject()) {
-@@ -1921,7 +1934,7 @@
+@@ -1921,7 +1948,7 @@
      }
  
      if (m_enabledBorders != borders) {
@@ -2672,7 +2700,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/shell/panelview.cpp b/shell/pan
          m_enabledBorders = borders;
          Q_EMIT enabledBordersChanged();
      }
-@@ -1952,7 +1965,7 @@
+@@ -1952,7 +1979,7 @@
                                     int(std::round(rootObject()->property("topShadowMargin").toReal())),
                                     int(std::round(rootObject()->property("rightShadowMargin").toReal())),
                                     int(std::round(rootObject()->property("bottomShadowMargin").toReal()))};

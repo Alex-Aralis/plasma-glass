@@ -264,7 +264,14 @@ change different files), and each repo's check applies the other's installed pat
   Checked with `tools/patch-dev.sh plasmashell` (plasmashell in KRunner's build tree, 30 s),
   `PLASMASHELL=... SHELL_PACKAGE=~/.cache/plasma-glass/dev/b/plasma-desktop/desktoppackage
   tools/preview/panel.sh` (`DOCK=1 POPUP=kickoff CROP=760`), and the rows above the docked panel (the
-  shadow darkened them from 46 to 38 over the maximized window; flat after). Task manager and pager
+  shadow darkened them from 46 to 38 over the maximized window; flat after). A popup left open keeps its gap as the
+  panel docks or floats (2026-12-26, the user: "the spacing between the element and the taskbar is not maintained"):
+  `PopupPlasmaWindow` stands it off the panel's `mask()`, but only looks again when the panel's window moves or the
+  popup's margin changes. Plasma's margin goes to 0 as the panel docks; since they float either way here, nothing
+  did, and the glass moved 8 px in its window without them (gap 8 to 0 floating, 8 to 16 docking).
+  `PanelView::updateMask()` now has the panel's open popups look again at each step of the animation (applets', the
+  tray's, task groups', tooltips). `DOCK=1 POPUP=kickoff CROP=700 tools/preview/panel.sh OUT.mp4` records it, or
+  without DOCK the other way round. Task manager and pager
   highlights are still Breeze's (`widgets/tasks`, `widgets/pager`: a style's file replaces Breeze's whole,
   so glassy ones need every element, progress and group arrows too).
 - **Docked, the panel has no rim, and the start button sits centred** (2026-10-31, the user: "i don't like

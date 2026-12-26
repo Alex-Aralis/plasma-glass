@@ -258,9 +258,9 @@ JS
         }
         case "$1" in
             dock) maximize true; sleep 2 ;;
-            record) if [ -n "${CLICK_INPUT:-}" ] && [ "${DOCK:-0}" = 1 ]; then maximize true; sleep 2; fi ;;
+            record) if [ "${DOCK:-0}" = 1 ] && { [ -n "${CLICK_INPUT:-}" ] || [ -z "${POPUP_AT:-}" ]; }; then maximize true; sleep 2; fi ;;
         esac
-        if [ -n "${POPUP_ID:-}" ] && [ -z "${POPUP_AT:-}" ] && { [ "$1" != record ] || [ -n "${CLICK_INPUT:-}" ]; }; then  # panel.sh's POPUP
+        if [ -n "${POPUP_ID:-}" ] && [ -z "${POPUP_AT:-}" ]; then  # panel.sh's POPUP
             qdbus6 org.kde.kglobalaccel /component/plasmashell org.kde.kglobalaccel.Component.invokeShortcut \
                 "activate widget $POPUP_ID" || echo "could not open widget $POPUP_ID" >&2
             sleep 2
@@ -280,8 +280,10 @@ JS
                 elif [ -n "${CLICK_INPUT:-}" ]; then  # panel.sh's CLICKS
                     sleep 0.5; "$FAKEINPUT" <"$CLICK_INPUT"
                 else
-                    sleep "$MAX_AT"; maximize true
-                    sleep "$(awk "BEGIN{print $RESTORE_AT - $MAX_AT}")"; maximize false
+                    first=true then=false
+                    if [ "${DOCK:-0}" = 1 ]; then first=false then=true; fi  # it's docked already: the other way round
+                    sleep "$MAX_AT"; maximize $first
+                    sleep "$(awk "BEGIN{print $RESTORE_AT - $MAX_AT}")"; maximize $then
                 fi
                 wait $REC
                 ;;
