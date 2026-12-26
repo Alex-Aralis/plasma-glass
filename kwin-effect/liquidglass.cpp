@@ -130,6 +130,8 @@ static constexpr double s_liquidLevel = 1.0 / 3.0;
 static constexpr double s_swellMomentum = 30;
 static constexpr double s_ripplesMomentum = 0.15;
 static constexpr double s_liquidFollow = 3;
+// Over its last second (s) it fades out, so nothing is left standing when it stops
+static constexpr double s_liquidFade = 1;
 // A dragged click's press is a finger too: under it the surface is pushed down to the dent its pressure holds at
 // rest, taking up this many s (the pressure alone digs it only as fast as the liquid flows away, about 30 ms at
 // the user's wave speed, so the dent trailed a press faster than the waves: 31 px behind at 1000 px/s), and the
@@ -1830,7 +1832,8 @@ void LiquidGlassEffect::stepSkin(EffectWindow *w, BlurEffectData &data)
     const bool first = skin.time < 0;
     const bool bubble = data.bubble.way != LiquidGlassBubble::Still;
     // docks and tooltips keep still: the one is always there, the others come and go all the time
-    const bool elastic = m_shape.stretch > 0 && !w->isDock() && !w->isTooltip();
+    // (nor does any glass wobble with animations off)
+    const bool elastic = m_shape.stretch > 0 && !w->isDock() && !w->isTooltip() && effects->animationTimeFactor() > 0;
     if (first) {
         // it appears drawn together, and springs open
         const double in = bubble ? 0 : std::min(s_skinBorn, 0.12 * std::min(glass.width(), glass.height()));
@@ -2189,13 +2192,16 @@ static double hash01(quint32 n)
     return n / 4294967296.0;
 }
 
-// how long the ripples take to settle after the last push (to about 5%, e^-3, and then they fade out over
-// 2 s): they fade with time, and lose what the rim doesn't send back each time they reach it
+// how long the ripples take to settle after the last push, till there's nothing left of them to see: they fade with
+// time, and lose what the rim doesn't send back each time they reach it. On thin glass that's mostly the long
+// sides, over and over: the panel's are gone after 1.5 s, where its length would have them run for 15. (Till they've
+// fallen to e^-3, and a second more, over which they fade out: about when tools/liquid's model has them under 2%
+// of the foil, on the panel, KRunner, a notification and the launcher.)
 double LiquidGlassEffect::liquidSettleTime(const RectF &glass) const
 {
-    const double crossing = std::max(10.0, (glass.width() + glass.height()) / 2) / m_liquid.speed;
-    const double ripples = 1 / m_liquid.damping - std::log(std::max(m_liquid.reflection, 0.02)) / crossing;
-    return std::min(3 / ripples, 15.0);
+    const double crossings = m_liquid.speed * (1 / std::max(glass.width(), 10.0) + 1 / std::max(glass.height(), 10.0));
+    const double ripples = 1 / m_liquid.damping - std::log(std::max(m_liquid.reflection, 0.02)) * crossings;
+    return std::min(3 / ripples + s_liquidFade, 15.0);
 }
 
 // Runs a layer of the liquid on for span s, in even steps of at most maxStep s; uniforms(t, dt) sets the
@@ -2270,7 +2276,12 @@ std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const L
     // clicks' presses, and the sloshing as it moves or grows (a popup coming up, the panel docking)
     const bool busy = client && client->busy;
     const double momentum = m_liquid.momentum;
-    // it renders into float textures: desktop OpenGL
+    // it renders into float textures: desktop OpenGL. And with animations off it keeps still
+    if (effects->animationTimeFactor() <= 0) {
+        data.fluid.reset();
+        data.click.down = -1;
+        return std::nullopt;
+    }
     if (!m_fluidPass.shader || !m_surfacePass.shader || EglContext::currentContext()->isOpenGLES() || glass.isEmpty()) {
         return std::nullopt;
     }
@@ -2632,8 +2643,7 @@ std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const L
     ripples->unbind();
     ShaderManager::instance()->popShader();
 
-    // over its last 2 s it fades out, so nothing is left standing when it stops
-    return smoothStep(0, 2, f.liveUntil - now);
+    return smoothStep(0, s_liquidFade, f.liveUntil - now);
 }
 
 void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)
