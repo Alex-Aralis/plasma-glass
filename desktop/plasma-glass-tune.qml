@@ -16,6 +16,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
 
 Kirigami.ApplicationWindow {
     id: window
@@ -49,6 +50,42 @@ Kirigami.ApplicationWindow {
         id: flush
         interval: 100
         onTriggered: window.write()
+    }
+
+    // which Liquid Glass style is in use (dark, dark-frost or light), and switching it: plasma-glass-mode, which
+    // says the one in use when it's done
+    P5Support.DataSource {
+        id: mode
+        engine: "executable"
+        readonly property string command: decodeURIComponent(StandardPaths.writableLocation(StandardPaths.HomeLocation)
+            .toString().replace("file://", "")) + "/.local/bin/plasma-glass-mode"
+        property string current
+        property bool busy: false
+        function run(argument: string): void {
+            if (!busy) {
+                busy = true;
+                connectSource("'" + command + "' " + argument);
+            }
+        }
+        function set(style: string): void {
+            run(style);
+            current = style;
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source);
+            busy = false;
+            const said = data["stdout"].trim();
+            if (said || source.endsWith(" current")) {
+                current = said;
+            } else {  // it didn't switch
+                run("current");
+            }
+        }
+        Component.onCompleted: run("current")
+    }
+    // it may have been switched elsewhere meanwhile
+    onActiveChanged: if (active) {
+        mode.run("current");
     }
 
     // KRunner is stirred and stays open while this heartbeat is fresh: it runs out 5 s after the last one, so
@@ -158,6 +195,25 @@ Kirigami.ApplicationWindow {
         }
 
         Kirigami.FormLayout {
+            RowLayout {
+                Kirigami.FormData.label: "Style:"
+                spacing: Kirigami.Units.largeSpacing
+                enabled: !mode.busy
+                Repeater {
+                    model: [
+                        { style: "dark", name: "Dark" },
+                        { style: "dark-frost", name: "Dark Frost" },
+                        { style: "light", name: "Light" }
+                    ]
+                    QQC2.RadioButton {
+                        required property var modelData
+                        text: modelData.name
+                        checked: mode.current === modelData.style
+                        onClicked: mode.set(modelData.style)
+                    }
+                }
+            }
+            Hint { text: "Switches the whole desktop, colours and icons too. Each style's own glass has its settings further down." }
             QQC2.Switch {
                 id: keepStirring
                 Kirigami.FormData.label: "KRunner:"

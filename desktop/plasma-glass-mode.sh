@@ -8,17 +8,19 @@
 # Installed as plasma-glass-mode, with a "Toggle Dark/Light Mode" launcher for KRunner and the start menu.
 #   plasma-glass-mode                         toggle
 #   plasma-glass-mode dark|dark-frost|light   set one
+#   plasma-glass-mode current                 say which is in use (Liquid Glass Tuning's Style row asks)
 set -eu
 
 current=$(kreadconfig6 --file plasmarc --group Theme --key name)
 dark=$(kreadconfig6 --file kdeglobals --group KDE --key DefaultDarkLookAndFeel)
 [ "$dark" = plasma-glass.liquid-glass-dark-frost ] || dark=plasma-glass.liquid-glass
 case "${1:-toggle}" in
+    current) case "$current" in liquid-glass) echo dark ;; *) echo "${current#liquid-glass-}" ;; esac; exit ;;
     dark) package=plasma-glass.liquid-glass ;;
     dark-frost) package=plasma-glass.liquid-glass-dark-frost ;;
     light) package=plasma-glass.liquid-glass-light ;;
     toggle) case "$current" in liquid-glass-light) package=$dark ;; *) package=plasma-glass.liquid-glass-light ;; esac ;;
-    *) echo "usage: plasma-glass-mode [dark|dark-frost|light]" >&2; exit 2 ;;
+    *) echo "usage: plasma-glass-mode [dark|dark-frost|light|current]" >&2; exit 2 ;;
 esac
 mode=${package#plasma-glass.liquid-glass-}
 [ "$mode" != "$package" ] || mode=dark

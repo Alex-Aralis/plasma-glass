@@ -689,6 +689,12 @@ change different files), and each repo's check applies the other's installed pat
   difference). A drag through Kickoff leaves a trail of coloured shards. plasma-glass-mode takes
   `dark-frost`, and the dark one last picked there (or by install.sh's style) becomes KDE's
   `DefaultDarkLookAndFeel`, which the toggle and KDE's own Dark Mode switch go back to from light.
+  Picking it (2026-12-26, the user: "how do i switch to dark frost mode? can we make this easier?"): typing
+  "dark frost" in KRunner put "Toggle Dark/Light Mode" first (its keywords had `frost`), so Enter toggled
+  instead; without that keyword the launcher's "Dark Frost Mode" action is the only application found. The
+  tuning window has a Style row on top, which runs `~/.local/bin/plasma-glass-mode` through plasma5support's
+  `executable` engine and asks it for the one in use (`plasma-glass-mode current`) on opening and whenever
+  the window is activated.
 - **KRunner dropped frames as its dropdown unfolded** (2026-10-30, the user: "on the laptop there are some
   dropped frames on fold and unfold"). Measured in the preview on the laptop itself (its CPU; the main box hides
   it) with `frametimes.sh`: KWin rendered every frame in 2.5-5 ms and skipped no vblanks; KRunner took two 50 ms

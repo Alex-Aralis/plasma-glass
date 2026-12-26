@@ -153,13 +153,14 @@ another shortcut already uses Meta+Space (then it says so and leaves KRunner's k
 Plasma logo, unless you gave the start menu an icon of your own; `desktop/kickoff-icon.sh plasma` puts
 the logo back (as `uninstall.sh` does), `grid` the grid again.
 
-To switch between dark and light, run `plasma-glass-mode` (or **Toggle Dark/Light Mode** from KRunner or
-the start menu; `plasma-glass-mode dark`, `dark-frost` or `light` sets one, and the launcher's right-click
-menu has all three). It applies the Liquid Glass, Liquid Glass Dark Frost or Liquid Glass Light global
+To pick Dark, Dark Frost or Light, use the **Style** row at the top of **Liquid Glass Tuning** (start menu
+or KRunner), or type "dark frost", "dark mode" or "light mode" in KRunner. **Toggle Dark/Light Mode** goes
+between dark and light, with all three in its right-click menu; in a terminal, `plasma-glass-mode` toggles and
+`plasma-glass-mode dark`, `dark-frost` or `light` sets one. It applies the Liquid Glass, Liquid Glass Dark Frost or Liquid Glass Light global
 theme: the Plasma Style (KWin's glass follows), Breeze Dark or Breeze Light colours, and icons to match.
 They are also KDE's default dark and light global themes, so KDE's own Dark Mode switch (in the tray's
 Brightness and Color, and in Quick Settings) does the same instead of putting the Plasma Style back to
-Breeze. There are two dark ones: the one you last picked (with `plasma-glass-mode` or `install.sh
+Breeze. There are two dark ones: the one you last picked (with any of these or `install.sh
 --dark`/`--dark-frost`) is the one the toggle and KDE's switch go back to from light. Give the launcher
 a shortcut in System Settings > Keyboard > Shortcuts to toggle with a key.
 
@@ -205,7 +206,8 @@ liquid's edge (as much as you set), cross and interfere, and die down; KWin bend
 by them. The edge runs a little in from the rim in gentle bends and the floor is a little uneven (waves
 run faster where it's deeper), so waves don't set out or come back ruler-straight.
 
-"Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has a switch for where the light on
+"Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has the style (Dark, Dark Frost or
+Light), a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
 corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding), and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a

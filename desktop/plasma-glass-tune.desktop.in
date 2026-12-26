@@ -2,8 +2,8 @@
 Type=Application
 Name=Liquid Glass Tuning
 GenericName=plasma-glass
-Comment=Tune the liquid in KRunner's glass and the dark glass, live
+Comment=Pick the style (Dark, Dark Frost or Light) and tune its glass and the liquid in it, live
 Icon=preferences-desktop-theme-global
 Exec=@BIN@
 Categories=Settings;DesktopSettings;
-Keywords=glass;liquid;ripple;wave;slosh;krunner;tune;bevel;frost;aberration;
+Keywords=glass;liquid;style;ripple;wave;slosh;krunner;tune;bevel;frost;aberration;

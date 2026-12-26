@@ -6,7 +6,7 @@ Comment=Switch between dark and light Liquid Glass, with matching colours and ic
 Icon=weather-clear-night
 Exec=@BIN@
 Categories=Settings;DesktopSettings;
-Keywords=dark;light;mode;theme;toggle;glass;frost;
+Keywords=dark;light;mode;theme;toggle;glass;
 Actions=dark;dark-frost;light;
 
 [Desktop Action dark]
