@@ -498,6 +498,14 @@ change different files), and each repo's check applies the other's installed pat
   them at rest. `window.frag` first bent everything near the edge with the outline, and text there stretched with
   the glass: now only the frame's hairline (2.5 px) follows it, what's further in stays put, and past the frame the
   tint just inside its edge goes on.
+  - **Thin glass ends in half circles, not points** (2026-12-26, the user, of the panel's ends: "squircle made these
+    corners a bit too sharp"). A soft corner of 16 px wants to reach 34 px along the edges; the 32 px panel has 16.
+    Lying as far in as a full one, its curve there was pointier than a circle (n 1.65, a circle is 2): `softBox()`
+    never lies further in than a circle now. That alone changed nothing, as the radius it got was wrong:
+    `liquidGlassCorners()` read 14 for the style's 16 and 24 for 26, since Plasma's masks take in every pixel the frame
+    touches. The outline ran about a pixel outside the frame's edge round every corner, so on the panel the visible
+    edge was cut in at the shoulders, and on popups the light dimmed round the corners. It allows for that now (16.0,
+    25.9). To check a corner: fit the edge's place row by row (`[Shape] soft=0` gives the plain circle to compare).
   - The edges are springs (`stepSkin()`), each with a softer one for its middle, dragged along by the glass's own
     speed, including where another effect slides it (KWin slides notifications in: `shift`). While the glass
     changes size they're held to it (`held`): KRunner's results reach its very edge as they unfold and were

@@ -225,7 +225,9 @@ static constexpr double s_hairline = 2.5;
 
 // The corners a Liquid Glass frame rounds off a blur shape, by their radii (none: it's not one). A quarter
 // circle of radius r leaves r² (1 - π/4) of the square it's in out of the shape, so what the shape leaves
-// out of a square at each corner gives that corner's radius, to about a pixel, whichever frame it is.
+// out of a square at each corner gives that corner's radius, whichever frame it is. But Plasma's masks take in every
+// pixel the frame touches, so along the corner they leave out about 0.8 r less than that: without it, 16 px measured
+// 14 and 26 came to 24, and the glass's outline ran a pixel outside the frame's own edge all round the corner.
 static BorderRadius liquidGlassCorners(const RegionF &shape, const RectF &bounds)
 {
     const qreal side = std::min({s_liquidGlassMaxRadius, bounds.width() / 2, bounds.height() / 2});
@@ -237,8 +239,8 @@ static BorderRadius liquidGlassCorners(const RegionF &shape, const RectF &bounds
                 covered += in.width() * in.height();
             }
         }
-        const qreal r = std::sqrt(std::max(side * side - covered, 0.0) / (1 - M_PI / 4));
-        return r < 2 ? 0.0 : std::min(r, side);
+        const qreal out = std::max(side * side - covered, 0.0), whole = 1 - M_PI / 4, touched = 0.8;
+        return out < 1 ? 0.0 : std::min((touched + std::sqrt(touched * touched + 4 * whole * out)) / (2 * whole), side);
     };
     return BorderRadius(radius(bounds.left(), bounds.top()), radius(bounds.right() - side, bounds.top()),
                         radius(bounds.right() - side, bounds.bottom() - side), radius(bounds.left(), bounds.bottom() - side));

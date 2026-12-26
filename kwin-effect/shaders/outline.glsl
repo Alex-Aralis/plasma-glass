@@ -34,13 +34,14 @@ float softBox(vec2 p, vec2 extents, vec4 radius)
 {
     float r = p.x > 0.0 ? (p.y < 0.0 ? radius.y : radius.w) : (p.y < 0.0 ? radius.x : radius.z);
     // how far along the edges the corner reaches, and how far in from both its middle lies: at soft 0 a
-    // quarter circle's; where the glass is too thin for that reach, it's rounder and lies as far in
+    // quarter circle's; where the glass is too thin for that reach, it's rounder and lies as far in, but never
+    // further than a circle's (n 2): past that the panel's ends came to a point
     float reach = min(r * (1.0 + 1.15 * soft), min(extents.x, extents.y));
     vec2 q = abs(p) - extents + reach;
     if (reach < 0.01 || min(q.x, q.y) <= 0.0) {
         return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - reach;
     }
-    float n = -0.693147 / log(1.0 - min(r * (0.292893 + 0.05 * soft) / reach, 0.5));
+    float n = -0.693147 / log(1.0 - min(r * (0.292893 + 0.05 * soft) / reach, 0.292893));
     float l = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
     // l isn't a distance: how fast it grows, near the edge
     float grows = length(pow(q / l, vec2(n - 1.0)));
