@@ -73,6 +73,28 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/kickoff/main.qml b/appl
  
              Kirigami.Icon {
                  id: buttonIcon
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/applets/showdesktop/main.qml
+--- a/applets/showdesktop/main.qml
++++ b/applets/showdesktop/main.qml
+@@ -138,6 +138,7 @@
+                 bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
+             }
+             imagePath: "widgets/tabbar"
++            enabledBorders: KSvg.FrameSvg.NoBorder // no line at the panel's edge, only a style's fill
+             visible: opacity > 0
+             prefix: {
+                 let prefix;
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/CompactApplet.qml b/desktoppackage/contents/applet/CompactApplet.qml
+--- a/desktoppackage/contents/applet/CompactApplet.qml
++++ b/desktoppackage/contents/applet/CompactApplet.qml
+@@ -130,6 +130,7 @@
+             rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
+         }
+         imagePath: "widgets/tabbar"
++        enabledBorders: KSvg.FrameSvg.NoBorder // no line at the panel's edge, only a style's fill
+         visible: opacity > 0
+         prefix: {
+             let prefix;
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/views/Panel.qml b/desktoppackage/contents/views/Panel.qml
 --- a/desktoppackage/contents/views/Panel.qml
 +++ b/desktoppackage/contents/views/Panel.qml

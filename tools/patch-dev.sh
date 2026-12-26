@@ -40,10 +40,10 @@ DEV="${XDG_CACHE_HOME:-$HOME/.cache}/plasma-glass/dev"
 DISTDIR=$(portageq envvar DISTDIR 2>/dev/null || echo /var/cache/distfiles)
 PKGS="plasma-workspace milou kwin plasma-desktop"
 CAT_plasma_workspace=kde-plasma CAT_milou=kde-plasma CAT_kwin=kde-plasma CAT_plasma_desktop=kde-plasma
-DIRS_plasma_workspace="krunner applets/notifications shell"
+DIRS_plasma_workspace="krunner applets/notifications applets/systemtray shell"
 DIRS_milou="lib"
 DIRS_kwin="src"
-DIRS_plasma_desktop="kcms/keys runners/keys desktoppackage applets/kickoff"
+DIRS_plasma_desktop="kcms/keys runners/keys desktoppackage applets/kickoff applets/showdesktop"
 PATCH_plasma_workspace=plasma-workspace-tweaks.patch
 PATCH_milou=milou-section-headers.patch
 PATCH_kwin=kwin-window-behavior-tabs.patch

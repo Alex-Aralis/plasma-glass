@@ -303,6 +303,10 @@ change different files), and each repo's check applies the other's installed pat
   pager drawing a pixel inside its cell the gaps come out 18 | 18 docked, 14 | 14 floating. No dash after
   "plasma" in the name: KIconLoader tries a name cut short at each dash in one theme before the next one,
   and Breeze has `plasma-symbolic` (`QT_QPA_PLATFORM=offscreen kiconfinder6 NAME` shows what a name finds).
+  The panel item whose popup is open has no accent line at the panel's edge (CompactApplet.qml, the tray's
+  CurrentItemHighLight.qml, Show Desktop: `enabledBorders: NoBorder`, as Breeze's `widgets/tabbar` is only
+  that line). Not in the style: its `south-active-tab` also marks the tab in the start menu's footer.
+  Panel.qml's keyboard focus indicator keeps it.
   Preview: `QT_PLUGIN_PATH=$(tools/patch-dev.sh kickoff)
   SHELL_PACKAGE=~/.cache/plasma-glass/dev/b/plasma-desktop/desktoppackage tools/preview/panel.sh`, with the
   icon in this account's ~/.local/share/icons and the start menu's `icon` in its copy of your layout;
