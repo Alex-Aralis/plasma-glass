@@ -173,7 +173,11 @@ struct LiquidGlassBubble
     double drop = 0; // the drop's radius
     double span[2] = {0, 0}; // where along the source the drop may come out, from the frame's left (or top)
     double turned = 0; // s into its coming (on()) it was when it turned back
+    double turnedGrowing = 0; // and growing()
+    double held = 0; // s: how long it has stood on its source for the window to grow
+    double clock(double t, double held, double turned) const;
     double on(double t) const; // s: how far into its coming it is
+    double growing(double t) const; // s: and how far as to its size, which doesn't wait
     double closed(double t) const; // how far the neck's sides have moved in (0..1: it lets go)
     double drawnOut() const; // how far off its source it goes before it's let go
     double settled(double t) const; // how nearly it's the window's own frame, on its last way home (0..1)
@@ -181,6 +185,14 @@ struct LiquidGlassBubble
     // reaches towards the source
     LiquidGlassNeck neck(const RectF &frame, double t, double pulled) const;
     RectF reach(const RectF &frame) const; // all it may cover
+
+    // The window may grow while it comes: each edge of the frame it opens to follows the window's, so far behind
+    // (left, top, right, bottom; logical px)
+    LiquidGlassFollower lag[4];
+    RectF followed; // the window's frame it has followed last, and when (s; -1: none yet)
+    double followedTime = -1;
+    void follow(const RectF &frame, double t);
+    RectF home(const RectF &frame, double t) const; // the frame it opens to
 
     QSizeF open(double t) const; // how far open it is, each way (0: a drop, 1: the frame)
     RectF box(const RectF &frame, double t) const; // and its glass, in that frame
@@ -254,6 +266,7 @@ struct LiquidGlassDrawn
     bool shaped; // the window has to be bent to the outline
     QVector4D frame; // the window's own frame (as the outline's box) and its corners: the glass's too, but
     QVector4D frameCorners; // while it's a bubble
+    QVector2D middle; // which spot of the window goes in the glass's middle then: how far off the frame's (device px)
     bool rim;
 };
 
@@ -334,7 +347,7 @@ private:
     void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
     LiquidGlassNeck neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
-    std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const RectF &drop, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
+    std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const RectF &drop, const QPointF &middle, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
     double liquidSettleTime(const RectF &glass) const;
 
@@ -417,6 +430,7 @@ private:
         int frameRadiusLocation;
         int bubbleLocation;
         int settledLocation;
+        int middleLocation;
         int windowUnitLocation;
         int windowMatrixLocation;
         int areaLocation;

@@ -538,7 +538,20 @@ change different files), and each repo's check applies the other's installed pat
     the gap too wide for the pull, a bright line runs along the middle of the neck.
   - It draws outside the window, over to its source (`reach()`): repainted each frame from `postPaintScreen()`, and in
     the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
-    that area isn't being painted (the first frame) it stays inside the frame.
+    any of that area isn't being painted it's cut off at the frame, so `prePaintScreen()` adds it to the frame's own
+    damage (`data.paint`) as well: `postPaintScreen()` can only ask for the size the window had.
+  - **The window may grow while it comes** (2026-12-26, the user: "a bit of an issue with the krunner appearing
+    animation when the dropdown is open before the element spawns"). KRunner opened again with a search in it maps
+    70 px high, has its results 0.2 s later and unfolds them over 0.35 s, in the middle of the split. The top half of
+    the glass went missing meanwhile (the damage, above), and it jumped 150 px in one frame. Now each edge of the frame
+    it opens to follows the window's (`lag`, `follow()`, `home()`; only growing and shrinking lags, a move doesn't), and
+    it stands on its source until it's all but full size (`held`, `s_splitHold` at most), so the neck doesn't pinch off
+    a bar that's still unfolding. There are two clocks for that: `growing()` for its size, which goes on, and `on()` for
+    the neck and the way to its place, which waits. What's in the window is laid out from `home()`'s middle (`middle`
+    in `window.frag` and `runLiquid()`), or the text would shift by half of what's still missing.
+  - A closed window keeps the shape it had (`updateBlurRegion()` returns if it's deleted): opened again at once, KRunner
+    comes up on the same `wl_surface`, whose blur region then went to the one still closing too, and its rows were
+    smeared over the screen below it.
   - The window's text is kept out of the neck (`window.frag`: `in1`).
   - **Its liquid follows the drop** (2026-12-26, the user: "the sloshing seems to no longer take effect on window spawn",
     and "after about 1000ms [...] i can see the shading pop in"). The split drops KWin's slide, and `runLiquid()` still

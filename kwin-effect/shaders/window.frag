@@ -20,6 +20,7 @@ uniform vec4 frameRadius;  // but while it's a bubble)
 uniform vec4 bubble;       // whether it's one now (0, 1, or 2 if it splits off something); how much of what's in the window shows; how big that
                            // is; and how far it has opened (0..1)
 uniform float settled;     // how nearly that's the window's own frame, coming home (0..1)
+uniform vec2 middle;       // what of the window is in the bubble's middle, px from the frame's
 uniform float hairline;    // how deep the frame's own edge is (px)
 uniform bool joined;       // it runs together with the glass next to it now
 uniform float opacity;
@@ -48,7 +49,7 @@ vec4 bubbleAt(vec2 at, float f, vec2 facing)
     float r = max(max(frameRadius.x, frameRadius.y), max(frameRadius.z, frameRadius.w));
     vec2 inside = at - box.xy;
     // what's in the window, about the bubble's middle; and the frame's tint, as it is beside that
-    vec2 from = frame.xy + inside / bubble.z;
+    vec2 from = frame.xy + middle + inside / bubble.z;
     float reach = max(frame.w - r - 1.0, 0.0);
     // (halfway down it for one that splits off: a header or footer may be tinted otherwise, and its neck is neither)
     vec4 color = windowAt(vec2(frame.x - frame.z + 3.0 * hairline, bubble.x > 1.5 ? frame.y : clamp(from.y, frame.y - reach, frame.y + reach)));
@@ -88,7 +89,7 @@ void main(void)
 {
     float f = outline(vertex);
     // where this is in the frame the window drew, if the glass were as big
-    vec2 at = bubble.x > 0.5 ? frame.xy + vertex - box.xy : vertex;
+    vec2 at = bubble.x > 0.5 ? frame.xy + middle + vertex - box.xy : vertex;
     float d = drawn(at);
     vec2 g = slope(d, at);
     vec2 facing = slope(f, vertex);
