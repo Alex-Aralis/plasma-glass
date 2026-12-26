@@ -540,6 +540,19 @@ change different files), and each repo's check applies the other's installed pat
     the whole region being painted (`m_painted`, from `paintScreen()`), as slidingpopups clips the window's own. If
     that area isn't being painted (the first frame) it stays inside the frame.
   - The window's text is kept out of the neck (`window.frag`: `in1`).
+  - **Its liquid follows the drop** (2026-12-26, the user: "the sloshing seems to no longer take effect on window spawn",
+    and "after about 1000ms [...] i can see the shading pop in"). The split drops KWin's slide, and `runLiquid()` still
+    took its moves from the window's frame, which stands still from the start: no slosh at all. It takes them from the
+    glass's box now (`drop`), while the liquid itself fills the frame it ends in, laid out from the drop's middle as the
+    window's contents are. Bubbles get it the same way.
+  - **Nothing may change at once when it's done** (`s_splitTime`, or a popup's edges coming to rest). Three things did:
+    the noise (left out till then, +2 levels all over: it's in `onscreen_bevel.frag` now, inside the outline from the
+    first frame, and a style's fade takes it along), the frame's edge (`bubbleAt()`'s stand-in taken round the corners
+    against the real one: they fade into each other by `settled()`), and what the frost is made of (the background is
+    fetched further out while the glass moves, and frost 15 blurs that into all of it: `downsample.frag` fades it out
+    by `beyond`). Fade it, don't move an edge in: a clamp sliding in to the frame took the panel's bright rim as its
+    last row for one frame and lit up the whole lower half. To check: a lossless recording (`panel.sh`'s OUT.mkv), the
+    mean change from each frame to the next, and the signed difference times 20 at any jump.
   - Glass whose `reach()` isn't all being painted is drawn without its blur outside the frame, with a seam there: so a
     recorded area has to take it all in, to the screen's edge.
   - **The preview's recordings don't show what the screen shows**: each frame is a KWin screenshot, which repaints

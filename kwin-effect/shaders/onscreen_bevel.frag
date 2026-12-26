@@ -24,6 +24,8 @@ uniform sampler2D wavesUnit; // the liquid's surface: its slope (x, y) and the r
 uniform vec3 ripple;         // while they run: what a wave's slope is multiplied by to lean the glass, and
                              // its height to clear it (0: no waves); how far its colours part where one
                              // leans the glass fully (device px)
+uniform sampler2D noiseUnit; // a little noise over the frost, which hides its banding
+uniform vec2 noiseSize;      // its size (0: none)
 
 in vec2 uv;
 in vec2 vertex; // device px from the background's top left
@@ -98,5 +100,8 @@ void main(void)
     }
 
     fragColor = color * colorMatrix * opacity;
+    if (noiseSize.x > 0.0) {
+        fragColor.rgb += texture(noiseUnit, gl_FragCoord.xy / noiseSize).rrr * opacity;
+    }
     fragColor *= 1.0 - clamp(0.5 + f / df, 0.0, 1.0);
 }

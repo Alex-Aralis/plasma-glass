@@ -181,13 +181,15 @@ static constexpr double s_bubbleContent = 0.88;
 // neck out before it's let go, and how far with a way to go; how much of the neck to either side is round, not
 // level; from when to when its sides close in, from the drop's own to nothing (s); how fast the drop moves out,
 // grows away from the source and along it, and springs to its place once let go (1/s), and when it sets off on
-// each (s); all of it for this long (s); and how long it takes to go back (s). It lets go once it's full size
+// each (s); all of it for this long (s); and how long it takes to go back (s). It lets go once it's full size, and
+// what's left of the neck's pull is gone this much later (s)
 static constexpr double s_splitDrop = 15;
 static constexpr double s_splitReach = 36;
 static constexpr double s_splitReachFar = 56;
 static constexpr double s_splitSide = 32;
 static constexpr double s_splitPinch = 0.34;
 static constexpr double s_splitSnap = 0.58;
+static constexpr double s_splitGone = 0.09;
 static constexpr double s_splitOut = 14;
 static constexpr double s_splitGrow = 15;
 static constexpr double s_splitWiden = 16;
@@ -395,6 +397,19 @@ double LiquidGlassBubble::closed(double t) const
     return smoothStep(s_splitPinch, s_splitSnap, on(t));
 }
 
+double LiquidGlassBubble::settled(double t) const
+{
+    if (way == Still) {
+        return 1;
+    }
+    if (splits) {
+        // (from when nothing's left of its neck)
+        return smoothStep(s_splitSnap + s_splitGone, s_splitTime, on(t));
+    }
+    const QSizeF open = this->open(t);
+    return smoothStep(0.96, 1, std::min(open.width(), open.height()));
+}
+
 LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pulled) const
 {
     const double on = this->on(t);
@@ -421,7 +436,7 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &frame, double t, double pul
     // (while it stands, no more than its foot is to have, nor than a thin drop's sides have room for)
     const double most = std::min(pull, between + 0.9 * (upright ? drop.height() : drop.width())) + 300 * closed;
     const double strength = std::min(most, std::max(2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half), pull * (1 - closed)))
-        * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + 0.09, on));
+        * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + s_splitGone, on));
     return LiquidGlassNeck{strength, (left + right) / 2, level, fall, !upright};
 }
 
@@ -624,6 +639,8 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_bevelOnscreenPass.sharpUnitLocation = m_bevelOnscreenPass.shader->uniformLocation("sharpUnit");
         m_bevelOnscreenPass.wavesUnitLocation = m_bevelOnscreenPass.shader->uniformLocation("wavesUnit");
         m_bevelOnscreenPass.rippleLocation = m_bevelOnscreenPass.shader->uniformLocation("ripple");
+        m_bevelOnscreenPass.noiseUnitLocation = m_bevelOnscreenPass.shader->uniformLocation("noiseUnit");
+        m_bevelOnscreenPass.noiseSizeLocation = m_bevelOnscreenPass.shader->uniformLocation("noiseSize");
     }
     // without it, the rim has only the style's own hairline
     m_rimPass.shader = glassShader(QStringLiteral("onscreen_rounded.vert"), QStringLiteral("rim.frag"));
@@ -650,6 +667,7 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_windowPass.frameLocation = m_windowPass.shader->uniformLocation("frame");
         m_windowPass.frameRadiusLocation = m_windowPass.shader->uniformLocation("frameRadius");
         m_windowPass.bubbleLocation = m_windowPass.shader->uniformLocation("bubble");
+        m_windowPass.settledLocation = m_windowPass.shader->uniformLocation("settled");
         m_windowPass.windowUnitLocation = m_windowPass.shader->uniformLocation("windowUnit");
         m_windowPass.windowMatrixLocation = m_windowPass.shader->uniformLocation("windowMatrix");
         m_windowPass.areaLocation = m_windowPass.shader->uniformLocation("area");
@@ -732,6 +750,8 @@ LiquidGlassEffect::LiquidGlassEffect()
         m_downsamplePass.mvpMatrixLocation = m_downsamplePass.shader->uniformLocation("modelViewProjectionMatrix");
         m_downsamplePass.offsetLocation = m_downsamplePass.shader->uniformLocation("offset");
         m_downsamplePass.halfpixelLocation = m_downsamplePass.shader->uniformLocation("halfpixel");
+        m_downsamplePass.withinLocation = m_downsamplePass.shader->uniformLocation("within");
+        m_downsamplePass.beyondLocation = m_downsamplePass.shader->uniformLocation("beyond");
     }
 
     m_upsamplePass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
@@ -1927,6 +1947,7 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     shader->setUniform(m_windowPass.frameRadiusLocation, drawn.frameCorners);
     shader->setUniform(m_windowPass.bubbleLocation, QVector4D(bubble.way == LiquidGlassBubble::Still ? 0 : bubble.splits ? 2 : 1, bubble.shows(m_frameTime),
                                                               s_bubbleContent + (1 - s_bubbleContent) * opened, opened));
+    shader->setUniform(m_windowPass.settledLocation, float(bubble.settled(m_frameTime)));
     shader->setUniform(m_windowPass.joinedLocation, int(drawn.outline.joined));
     shader->setUniform(m_windowPass.windowUnitLocation, 0);
     shader->setUniform(m_windowPass.windowMatrixLocation, info.windowTexture->matrix(NormalizedCoordinates));
@@ -2152,11 +2173,13 @@ void LiquidGlassEffect::stepLiquid(LiquidGlassLayer &layer, const QSize &cells, 
 
 // Runs the liquid in a Liquid Glass window on to this frame, and draws its surface into data.wavesTexture.
 // Returns how much of it to show (1 while it moves, less as it settles; 0: nothing drawn yet), or nothing
-// once it's calm.
-std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo)
+// once it's calm. It fills the window's frame, `glass`; `drop` is where the glass is now, which is that but for a
+// window on its way in or out: the drop's moves slosh it then, and it goes along with the drop's middle, as what's in
+// the window does.
+std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const RectF &drop, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo)
 {
     // a window whose client asked for the liquid (Stir()) gets the busy pushes; every Liquid Glass surface the
-    // clicks' presses, and the sloshing as it moves or grows (a popup sliding up, the panel docking)
+    // clicks' presses, and the sloshing as it moves or grows (a popup coming up, the panel docking)
     const bool busy = client && client->busy;
     const double momentum = m_liquid.momentum;
     // it renders into float textures: desktop OpenGL
@@ -2175,7 +2198,7 @@ std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const L
     }
     // where the glass is now, for the followers to take up
     LiquidGlassFollower *const followers[] = {&f.x, &f.y, &f.width, &f.height};
-    const double measured[] = {glass.x(), glass.y(), glass.width(), glass.height()};
+    const double measured[] = {drop.x(), drop.y(), drop.width(), drop.height()};
     bool moving = false;
     for (int i = 0; i < 4; ++i) {
         if (fresh) {
@@ -2497,7 +2520,7 @@ std::optional<double> LiquidGlassEffect::runLiquid(BlurEffectData &data, const L
     m_surfacePass.shader->setUniform(m_surfacePass.swellLocation, 1);
     m_surfacePass.shader->setUniform(m_surfacePass.ripplesCellLocation, float(s_ripplesCell));
     m_surfacePass.shader->setUniform(m_surfacePass.swellCellLocation, float(s_swellCell));
-    m_surfacePass.shader->setUniform(m_surfacePass.originLocation, QVector2D(background.x() - glass.x(), background.y() - glass.y()));
+    m_surfacePass.shader->setUniform(m_surfacePass.originLocation, QVector2D(QPointF(background.topLeft()) - QPointF(glass.topLeft()) - (drop.center() - glass.center())));
     m_surfacePass.shader->setUniform(m_surfacePass.areaLocation, QVector2D(background.width(), background.height()));
     // a fresh wave's crest is about this high (the push's speed over the waves' speed, in a straight channel);
     // and, for the foil beneath the frost (Light, Dark Frost), a slosh's from rim to rim of a glass this size
@@ -2606,6 +2629,10 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
     const bool shaped = liquidGlass && m_windowPass.shader && (!nextTo.isEmpty() || (!bevelCorners.isNull() && (bubbling || m_shape != Shape{0, 0, 0})))
         && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
     Rect backgroundRect = frameRect;
+    // How much of what's past the frame goes into its frost. At rest there's none of that, only the frame's edge going
+    // on; how much more is fetched while it moves changes from one frame to the next, and all of the glass would
+    // change its shade with it. So it fades out as the glass comes home.
+    double beyond = 0;
     if (liquidGlass) {
         blurInfo.corners = bevelCorners;
     }
@@ -2684,6 +2711,12 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
                 backgroundRect = reach.united(frameRect); // it may be partly off the screen itself, sliding in
             }
         }
+        beyond = splitting ? 1 - bubble.settled(m_frameTime) : 0;
+        for (const NextGlass &n : std::as_const(nextTo)) {
+            if (n.over == 0) {
+                beyond = std::max(beyond, n.joined);
+            }
+        }
     }
     if (!shaped && blurInfo.windowTexture) {
         blurInfo.windowFramebuffer.reset();
@@ -2727,7 +2760,8 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble, m_frameTime, m_shape.soft)).scaled(scale).toVector();
         };
         const QVector4D frameBox = ownBox(frame, true), frameCorners = bevelCorners.scaled(scale).toVector();
-        outline.own = {bubbling ? ownBox(glass, false) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
+        // (a bubble ends on the very px the frame is rounded to)
+        outline.own = {bubbling ? ownBox(glass, false) + (frameBox - ownBox(frame, false)) * float(bubble.settled(m_frameTime)) : frameBox, cornersOf(bubble, bevelCorners, glass), QVector4D(), QVector4D()};
         if (shaped) {
             outline.soft = m_shape.soft;
             QVector4D pull = blurInfo.skin.pull, bulge = blurInfo.skin.bulge;
@@ -2792,29 +2826,23 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             effectiveShape.append(rect.translated(-backgroundRect.topLeft()).scaled(viewport.scale()).rounded());
         }
     }
-    // glass with a shape of its own is all of its background, as far as the shader finds it inside; the blur
-    // shape itself comes after that, for the noise
-    const int shapeCount = effectiveShape.size();
+    // glass with a shape of its own is all of its background, as far as the shader finds it inside
     if (shaped) {
         const RectF whole(0, 0, scaledBackgroundRect.width(), scaledBackgroundRect.height());
-        QList<RectF> glassShape;
+        effectiveShape.clear();
         if (deviceRegion != Region::infinite()) {
             for (const Rect &clipRect : deviceRegion.rects()) {
                 if (const RectF in = RectF(clipRect.translated(-deviceBackgroundRect.topLeft())).intersected(whole); !in.isEmpty()) {
-                    glassShape.append(in);
+                    effectiveShape.append(in);
                 }
             }
         } else {
-            glassShape.append(whole);
+            effectiveShape.append(whole);
         }
-        effectiveShape = glassShape + effectiveShape;
     }
     if (effectiveShape.isEmpty()) {
         return;
     }
-    const int glassVertexCount = (shaped ? effectiveShape.size() - shapeCount : effectiveShape.size()) * 6;
-    const int noiseVertex = shaped ? 6 + glassVertexCount : 6;
-    const int noiseVertexCount = shapeCount * 6;
 
     // Maybe reallocate offscreen render targets. Keep in mind that the first one contains
     // original background behind the window, it's not blurred.
@@ -2972,7 +3000,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         {
             const double lean = m_rippleLean.value_or(m_liquid.amplitude);
             if (lean > 0) {
-                if (const std::optional<double> shown = runLiquid(blurInfo, asked, blurShape.boundingRect(), bevelCorners, backgroundRect, vbo)) {
+                if (const std::optional<double> shown = runLiquid(blurInfo, asked, frame, glass, bevelCorners, backgroundRect, vbo)) {
                     if (*shown > 0) {
                         ripple = QVector2D(lean / s_liquidSteep, lean) * *shown;
                         rippleDispersion = m_rippleDispersion.value_or(m_liquid.aberration);
@@ -3056,6 +3084,16 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
                                       0.5 / read->colorAttachment()->height());
             m_downsamplePass.shader->setUniform(m_downsamplePass.halfpixelLocation, halfpixel);
+            // (only glass with a shape of its own may have fetched more than what's behind its frame)
+            const bool past = shaped && i == 1 && backgroundRect != frameRect;
+            m_downsamplePass.shader->setUniform(m_downsamplePass.beyondLocation, past ? float(beyond) : 1.0f);
+            if (past) {
+                const Rect in = frameRect.translated(-backgroundRect.topLeft());
+                m_downsamplePass.shader->setUniform(m_downsamplePass.withinLocation, QVector4D(double(in.left()) / backgroundRect.width() + halfpixel.x(),
+                                                                                               1 - double(in.bottom()) / backgroundRect.height() + halfpixel.y(),
+                                                                                               double(in.right()) / backgroundRect.width() - halfpixel.x(),
+                                                                                               1 - double(in.top()) / backgroundRect.height() - halfpixel.y()));
+            }
 
             (i == 1 ? frostSource : read->colorAttachment())->bind();
 
@@ -3162,6 +3200,10 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.sharpUnitLocation, 1);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.wavesUnitLocation, 2);
         m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.rippleLocation, QVector3D(ripple.x(), ripple.y(), rippleDispersion * scale));
+        // the noise goes with the glass's outline, so it's in here
+        GLTexture *noiseTexture = ensureNoiseTexture();
+        m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.noiseUnitLocation, 3);
+        m_bevelOnscreenPass.shader->setUniform(m_bevelOnscreenPass.noiseSizeLocation, noiseTexture ? QVector2D(noiseTexture->width(), noiseTexture->height()) : QVector2D());
 
         // the background as it is, before the blur (on frosted glass, with the waves in it); the liquid's surface
         glActiveTexture(GL_TEXTURE1);
@@ -3170,13 +3212,17 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
             glActiveTexture(GL_TEXTURE2);
             blurInfo.wavesTexture->bind();
         }
+        if (noiseTexture) {
+            glActiveTexture(GL_TEXTURE3);
+            noiseTexture->bind();
+        }
         glActiveTexture(GL_TEXTURE0);
         read->colorAttachment()->bind();
 
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
-        vbo->draw(GL_TRIANGLES, 6, glassVertexCount);
+        vbo->draw(GL_TRIANGLES, 6, vertexCount);
 
         glDisable(GL_BLEND);
 
@@ -3185,6 +3231,10 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         if (ripple.x() > 0) {
             glActiveTexture(GL_TEXTURE2);
             blurInfo.wavesTexture->unbind();
+        }
+        if (noiseTexture) {
+            glActiveTexture(GL_TEXTURE3);
+            noiseTexture->unbind();
         }
         glActiveTexture(GL_TEXTURE0);
 
@@ -3223,7 +3273,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         ShaderManager::instance()->popShader();
     }
 
-    if (m_noiseStrength > 0 && !bubbling) {
+    if (m_noiseStrength > 0 && !liquidGlass) {
         // Apply an additive noise onto the blurred image. The noise is useful to mask banding
         // artifacts, which often happens due to the smooth color transitions in the blurred image.
 
@@ -3245,7 +3295,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
 
             noiseTexture->bind();
 
-            vbo->draw(GL_TRIANGLES, noiseVertex, noiseVertexCount);
+            vbo->draw(GL_TRIANGLES, 6, vertexCount);
 
             ShaderManager::instance()->popShader();
         }

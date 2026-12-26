@@ -176,6 +176,7 @@ struct LiquidGlassBubble
     double on(double t) const; // s: how far into its coming it is
     double closed(double t) const; // how far the neck's sides have moved in (0..1: it lets go)
     double drawnOut() const; // how far off its source it goes before it's let go
+    double settled(double t) const; // how nearly it's the window's own frame, on its last way home (0..1)
     // the neck, as shaders/outline.glsl takes it but in logical px on the desktop: `pulled`: how far the drop's skin
     // reaches towards the source
     LiquidGlassNeck neck(const RectF &frame, double t, double pulled) const;
@@ -333,7 +334,7 @@ private:
     void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
     LiquidGlassNeck neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     bool rimChanges(const RectF &glass, const QPointF &from, const QPointF &to) const;
-    std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
+    std::optional<double> runLiquid(BlurEffectData &data, const LiquidGlassClient *client, const RectF &glass, const RectF &drop, const BorderRadius &corners, const Rect &background, GLVertexBuffer *vbo);
     void stepLiquid(LiquidGlassLayer &layer, const QSize &cells, double cell, double span, double maxStep, const std::function<void(double t0, double dt)> &uniforms, GLVertexBuffer *vbo);
     double liquidSettleTime(const RectF &glass) const;
 
@@ -389,6 +390,8 @@ private:
         int sharpUnitLocation;
         int wavesUnitLocation;
         int rippleLocation;
+        int noiseUnitLocation;
+        int noiseSizeLocation;
     } m_bevelOnscreenPass;
     // the light on its rim, over the window (shaders/rim.frag)
     struct
@@ -413,6 +416,7 @@ private:
         int frameLocation;
         int frameRadiusLocation;
         int bubbleLocation;
+        int settledLocation;
         int windowUnitLocation;
         int windowMatrixLocation;
         int areaLocation;
@@ -563,6 +567,8 @@ private:
         int mvpMatrixLocation;
         int offsetLocation;
         int halfpixelLocation;
+        int withinLocation;
+        int beyondLocation;
     } m_downsamplePass;
 
     struct
