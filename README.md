@@ -154,10 +154,11 @@ Plasma logo, unless you gave the start menu an icon of your own; `desktop/kickof
 the logo back (as `uninstall.sh` does), `grid` the grid again.
 
 To pick Dark, Dark Frost or Light, use the **Style** row at the top of **Liquid Glass Tuning** (start menu
-or KRunner), or type "dark frost", "dark mode" or "light mode" in KRunner. **Toggle Dark/Light Mode** goes
-between dark and light, with all three in its right-click menu; in a terminal, `plasma-glass-mode` toggles and
-`plasma-glass-mode dark`, `dark-frost` or `light` sets one. It applies the Liquid Glass, Liquid Glass Dark Frost or Liquid Glass Light global
-theme: the Plasma Style (KWin's glass follows), Breeze Dark or Breeze Light colours, and icons to match.
+or KRunner). For Dark Frost, typing "dark frost" in KRunner and pressing Enter does it too. **Toggle
+Dark/Light Mode** goes between dark and light, with all three in its right-click menu; in a terminal,
+`plasma-glass-mode` toggles and `plasma-glass-mode dark`, `dark-frost` or `light` sets one. Each applies the
+Liquid Glass, Liquid Glass Dark Frost or Liquid Glass Light global theme: the Plasma Style (KWin's glass
+follows), Breeze Dark or Breeze Light colours, and icons to match.
 They are also KDE's default dark and light global themes, so KDE's own Dark Mode switch (in the tray's
 Brightness and Color, and in Quick Settings) does the same instead of putting the Plasma Style back to
 Breeze. There are two dark ones: the one you last picked (with any of these or `install.sh
