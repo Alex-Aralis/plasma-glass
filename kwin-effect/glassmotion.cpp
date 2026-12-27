@@ -387,9 +387,31 @@ double LiquidGlassBubble::opacity(double t) const
     }
 }
 
+void LiquidGlassBubble::takeOver(const LiquidGlassBubble &other, double t)
+{
+    at = other.at;
+    ahead = other.ahead;
+    // (the windows needn't be as big: it goes from the one frame to the other as if its window had changed)
+    std::copy(std::begin(other.lag), std::end(other.lag), std::begin(lag));
+    followed = other.followed;
+    followedTime = other.followedTime;
+    if (splits) {
+        const double grown = other.growing(t);
+        held = grown - other.on(t);
+        since = t - grown * pace();
+        return;
+    }
+    // a bubble doesn't go back the way it came: from where it was as high, then
+    const double high = other.open(t).height();
+    since = t;
+    while (open(t).height() < high && t - since < pace() * s_bubbleTime) {
+        since -= pace() * 0.004;
+    }
+}
+
 bool LiquidGlassBubble::over(double t) const
 {
-    return t - since >= pace() * (splits ? (way == Sinking ? s_splitBack : whole() + held) : (way == Sinking ? s_bubbleSink : s_bubbleTime));
+    return gone || t - since >= pace() * (splits ? (way == Sinking ? s_splitBack : whole() + held) : (way == Sinking ? s_bubbleSink : s_bubbleTime));
 }
 
 // Where the window is drawn at t, from where it is, going by the last frames

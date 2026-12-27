@@ -2,7 +2,7 @@
 // KWIN_WAYLAND_NO_PERMISSION_CHECKS so it accepts this client). Reads commands from stdin:
 //   move X Y     pointer to X,Y (logical pixels, absolute)
 //   by DX DY     relative pointer motion
-//   down | up    left button
+//   down | up    left button; rdown | rup: the right one
 //   key CODE down|up   keyboard key (evdev code from linux/input-event-codes.h, e.g. 125 = left Meta)
 //   wait MS      flush, then pause
 // Lines starting with # are ignored. Built by common.sh on first use.
@@ -57,6 +57,10 @@ int main(void)
             org_kde_kwin_fake_input_button(fake, BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);
         } else if (strncmp(line, "up", 2) == 0) {
             org_kde_kwin_fake_input_button(fake, BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
+        } else if (strncmp(line, "rdown", 5) == 0) {
+            org_kde_kwin_fake_input_button(fake, BTN_RIGHT, WL_POINTER_BUTTON_STATE_PRESSED);
+        } else if (strncmp(line, "rup", 3) == 0) {
+            org_kde_kwin_fake_input_button(fake, BTN_RIGHT, WL_POINTER_BUTTON_STATE_RELEASED);
         } else if (sscanf(line, "key %u %7s", &code, state) == 2) {
             org_kde_kwin_fake_input_keyboard_key(fake, code, strcmp(state, "down") == 0 ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
         } else if (sscanf(line, "wait %lf", &a) == 1) {

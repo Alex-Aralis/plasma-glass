@@ -651,6 +651,9 @@ void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const Rende
             }
             m_added.erase(added);
         }
+        if (bubble.gone) {
+            return;
+        }
         if (bubble.way != LiquidGlassBubble::Still) {
             // where KWin is sliding it from doesn't matter, only where it's making room for other popups
             data.setXScale(1);

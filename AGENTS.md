@@ -106,6 +106,7 @@ Each has its story in HISTORY.md.
 **The effect: motion and the liquid**
 - `LiquidGlassBubble`'s box and neck are functions of its two clocks alone, so closing runs the same way back from anywhere. A
   window may still grow while it comes: that's what `follow()`, `held` and the second clock are for.
+- A popup opened again before its old window has gone takes that one's drop over (`takeOver()`): never draw both.
 - The split's constants (`s_splitSnap`, `s_splitPinch`, `s_splitSettleAt`, `s_splitGrow`) move together; `Tuning` scales them.
 - The liquid steps up to the frame's target pageflip time in even steps, and lives in the glass's own coordinates, from its top
   left. Its grid starts outside the glass; new cells take their neighbour's level.

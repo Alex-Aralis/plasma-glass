@@ -111,7 +111,7 @@ for atom in $pkgs; do
     echo "  $dest: $(cd "$dest" && ls | tr '\n' ' ')"
 done
 for atom in $pkgs; do
-    want=6.7.5
+    want=6.7.6
     have=$(portageq best_version / "$atom" 2>/dev/null || true)
     case "$have" in
         *-"$want"*) ;;

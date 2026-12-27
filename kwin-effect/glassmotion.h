@@ -118,6 +118,7 @@ struct LiquidGlassBubble
     QSizeF from; // how far open it was as it began to sink (0..1 each way)
     bool sideways = false; // KWin slides it in from the side, not from above or below
     bool bubbles = false; // it's a window that comes and goes like this
+    bool gone = false; // it was opened again on its way out: the new window goes on with its drop (takeOver())
 
     // [Shape] foot, letGo and speed, as they were when it set off
     struct Tuning
@@ -167,6 +168,8 @@ struct LiquidGlassBubble
     double shows(double t) const; // how much of what's in the window is to be seen (0..1)
     double opacity(double t) const;
     bool over(double t) const;
+    /// comes from where `other`, on its way out in the same place, has got to by `t`
+    void takeOver(const LiquidGlassBubble &other, double t);
 };
 
 } // namespace KWin

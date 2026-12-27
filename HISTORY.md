@@ -49,6 +49,10 @@ aesthetic?") and then: "go on all".
   the rainbow and jumped from violet to red at its end; they pass through purple now. What made it see things at first: edges
   moving fast, and edges passing over a star in the wallpaper. So it compares each tile with its neighbours two frames either
   way and clips each pixel's change. At twice the speed (`[Shape] speed=2`) it still reports the launcher's edges.
+- **Opened again on its way out** (the same test, with the user's own settings): a popup opened while it's still going back into
+  the panel is a new window, and for five frames there were two drops, one inside the other, the old one's liquid lost with it.
+  The new window takes the old one's drop as it is and goes on from there (`takeOver()`): its clocks, skin and liquid; the old
+  one isn't drawn any more (`gone`). Not notifications, which come and go beside each other.
 
 ## Up to 2026-12-26
 

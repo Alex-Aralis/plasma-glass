@@ -238,6 +238,27 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
         findSource(w, frame, bubble);
         effects->addRepaint(bubble.reach(frame));
     }
+    // opened again before it had gone (it's a new window then): that goes on from where it is, its liquid too
+    for (auto &[old, info] : m_windows) {
+        if (!m_sinking.contains(old) || info.bubble.gone || isPopup(w) || old->windowClass() != w->windowClass() || old->isAppletPopup() != w->isAppletPopup()
+            || old->isOnScreenDisplay() != w->isOnScreenDisplay() || info.bubble.splits != bubble.splits || info.bubble.side != bubble.side) {
+            continue;
+        }
+        const RectF was = frameOf(old, info);
+        const bool upright = bubble.side % 2;
+        const auto near = [](double a, double b) {
+            return std::abs(a - b) < 3;
+        };
+        if (upright ? near(was.center().x(), frame.center().x()) && (near(was.top(), frame.top()) || near(was.bottom(), frame.bottom()))
+                    : near(was.center().y(), frame.center().y()) && (near(was.left(), frame.left()) || near(was.right(), frame.right()))) {
+            bubble.takeOver(info.bubble, m_frameTime);
+            bubble.follow(frame, m_frameTime);
+            data.skin = info.skin;
+            data.pool = std::exchange(info.pool, {});
+            info.bubble.gone = true;
+            break;
+        }
+    }
 }
 
 void LiquidGlassEffect::slotWindowClosed(EffectWindow *w)
@@ -418,7 +439,7 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     QVector4D room(1000, 1000, 1000, 1000);
     if (w->isDock() && m_windowPass) {
         for (auto &[other, theirs] : m_windows) {
-            if (nextTo.size() < 3 && theirs.bubble.source == w && theirs.bubble.splits && theirs.bubble.way != LiquidGlassBubble::Still && !theirs.corners.isNull()) {
+            if (nextTo.size() < 3 && theirs.bubble.source == w && !theirs.bubble.gone && theirs.bubble.splits && theirs.bubble.way != LiquidGlassBubble::Still && !theirs.corners.isNull()) {
                 stepSkin(other, theirs);
                 nextTo.append(NextGlass{other, &theirs, glassOf(other, theirs), 0, 0, false, 1, 2, neckOf(other, theirs)});
             }
