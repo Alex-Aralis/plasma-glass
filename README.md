@@ -19,7 +19,8 @@ notification cruft trimmed.
   still (the style turns off Plasma's adaptive transparency, which made a docked panel opaque). Docked,
   it has no rim and casts no shadow, as glass attached to the screen's edge, and its popups keep floating
   clear of it with all their corners rounded, as they do from the floating panel (all three with the
-  patches). The start menu's button is a grid of nine squares, centred between the glass's edge and the
+  patches). On it, windows' buttons, the pager's desktops and the item whose popup is open are soft pills
+  of light in the glass, as are the start menu's tabs. The start menu's button is a grid of nine squares, centred between the glass's edge and the
   next applet whether the panel floats or is docked. Everything else falls back to Breeze, and colours follow your colour scheme. With the Liquid Glass effect (a KWin plugin, see Patches), the dark style's
   glass is frosted lightly and rounds off at the edge like a lens: what's behind bends there and parts
   a little in colour. KRunner's glass holds a liquid, simulated: it sloshes as you drag KRunner or its
@@ -31,7 +32,10 @@ notification cruft trimmed.
   button is held, and rings that run out as it's pressed and let go. Drag with the button held and the
   finger goes through the liquid, leaving a wake behind it. And every glass surface's liquid has momentum:
   a popup sliding up sloshes it as it stops, as dragging KRunner does. The panel's glass rounds off at its edges too, but not where
-  it meets the screen's edge: docked, only its top edge bends what's behind.
+  it meets the screen's edge: docked, only its top edge bends what's behind. Popups come out of the panel
+  (or the screen's side) like a drop splitting off, and go back into it; the volume and brightness popup
+  too, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
+  dark glass, that's dimmed. In the power-saver profile the glass moves less.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
   compact section headers and has no help, settings, pin or clear buttons. Files show where they are on
@@ -135,7 +139,7 @@ Both scripts are safe to re-run. `./install.sh --help` lists options for skippin
 | `~/.config/embedsearch/config.toml` | search settings |
 | `~/intel/openvino_telemetry` | `0`: opts out of OpenVINO's usage reporting to Google Analytics (sent on every import otherwise); an existing file is left alone |
 | `~/.local/share/krunner/dbusplugins/`, `~/.local/share/dbus-1/services/`, `~/.config/systemd/user/` | KRunner plugin and the service that runs it |
-| `~/.local/share/plasma/desktoptheme/liquid-glass{,-light,-dark-frost}/` | the Plasma Styles (`generate.py`, in the first, draws all three) |
+| `~/.local/share/plasma/desktoptheme/liquid-glass{,-light,-dark-frost}/` | the Plasma Styles (`generate.py`, in the first, draws all three, and `liquidglassrc`, what the effect draws their glass with) |
 | `~/.local/share/plasma-glass/`, `~/.local/bin/plasma-glass-tune`, `~/.local/share/applications/plasma-glass-tune.desktop` | Liquid Glass Tuning, which writes `~/.config/plasma-glassrc` (see [Tuning](#tuning-the-glass-and-krunners-liquid-live)) |
 | `~/.local/bin/plasma-glass-mode`, `~/.local/share/applications/plasma-glass-mode.desktop` | Toggle Dark/Light Mode (below) |
 | `~/.local/share/plasma/look-and-feel/plasma-glass.liquid-glass{,-light,-dark-frost}/`, `kdeglobals` `[KDE] DefaultDarkLookAndFeel`, `DefaultLightLookAndFeel` | the Liquid Glass global themes, and KDE's default dark and light ones |
@@ -210,7 +214,9 @@ run faster where it's deeper), so waves don't set out or come back ruler-straigh
 "Liquid Glass Tuning" (`plasma-glass-tune`, in the start menu or KRunner) has the style (Dark, Dark Frost or
 Light), a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
-corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding), and a slider for each of the
+corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding, how fast that goes, when they let go
+and how wide a foot they stand on, and whether the volume popup does it too), how much a bright view behind dark glass is
+dimmed, when to save power, and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -261,6 +267,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `refraction` | 9 | px |
 | | `dispersion` | 2 | px |
 | | `sharpness` | 1 | 0-1 |
+| | `dim` | 1 | how far what's behind is dimmed where it's so bright that the text on dark glass would be hard to read (0: never; Light needs none) |
 | `[Light]` | `frost` | 5 | blur strength 1-15 over the waves, never more than KWin's Blur setting |
 | | `refraction` | 16 | px what's behind bends beneath the frost where a wave leans fully |
 | | `diffraction` | 1.2 | how bright the foil's colours are where the waves crest |
@@ -272,6 +279,11 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `stretch` | 1 | how far the edges trail as the glass moves, and wobble as it stops (0-1.5; 0: stiff) |
 | | `merge` | 0 | how strongly notification popups run together with their neighbours as they come and move (0-1; 0: they keep clear of each other) |
 | | `arrive` | split | how notifications, KRunner, the launcher and the tray's popups come and go: `split`: a drop bulges out of the panel or the screen's side, joined to it by a neck that pinches off, and goes back into it; `bubble`: they swell up in place and sink back; `slide`: KWin slides them in from the screen's edge |
+| | `speed` | 1 | how fast popups split off (0.25-3; 2: twice as fast) |
+| | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
+| | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
+| | `osd` | true | the volume and brightness popup splits off a bottom panel as well and sits just above it (over a full-screen window it swells up where KDE puts it); `false`: as KDE has it |
+| `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
 `packet`, `frontNoise`, `[Light] layer`) are ignored.
@@ -280,7 +292,7 @@ KWin's environment still overrides the glass for experiments (`KWIN_LIQUID_GLASS
 
 ## Patches
 
-The patches were made against Plasma 6.7.5. Portage re-applies them whenever plasma-workspace, milou,
+The patches were made against Plasma 6.7.6. Portage re-applies them whenever plasma-workspace, milou,
 kwin or plasma-desktop is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
 future version changes the patched lines, that build stops at the patch step until the patch is
 refreshed.
@@ -365,6 +377,10 @@ refreshed.
     panel with all their borders, as they are while it floats; stock attaches them to it, square on its side.
     A panel set not to float keeps Plasma's choice ("Floating applets" in its settings). Docked, it draws
     the style's `docked` pieces where the style has them (Liquid Glass: no rim)
+  - the item whose popup is open (start menu, tray icons with the plasma-workspace patch, Show Desktop) has no line at the
+    panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: a pill)
+  - the pager draws windows with round corners, a little off its desktops' edges, in a style that says how round those are
+    (its frames' inset hints; Liquid Glass does)
   - the start menu (Kickoff) at either end of a panel: its icon sits halfway between the glass's edge and
     the next applet, and moves with the edge as a floating panel docks (stock leaves it where it was, so
     docked it sat 23 px from the screen's edge and 13 from the pager); its highlight while open moves with it
@@ -410,7 +426,11 @@ selected (it follows `plasmarc`, no relogin), on Plasma's own surfaces
 (KRunner, popups, notifications, the panel), not on windows with title bars. The glass's corners
 are read off each surface's shape, whatever their radius; where the glass meets the screen's edge (a
 docked panel) it has no bevel, as it runs on past it; and on thin glass (the panel) the bevel is at
-most 35% of its thickness, refracting proportionally less. In
+most 35% of its thickness, refracting proportionally less.
+
+The glass itself, its tint, hairline, glow and shadow, is drawn by the effect too, in the shape it gives it, from the numbers the
+style brings along (`liquidglassrc`, written by generate.py). Without the effect, or with a style that has no such file, the
+style's SVG frame shows, which looks the same at rest. In
 KWin's environment, `KWIN_LIQUID_GLASS_FROST=strength`,
 `KWIN_LIQUID_GLASS_BEVEL=width,refraction,dispersion,sharpness` and
 `KWIN_LIQUID_GLASS_RIPPLE=scale,dispersion` override them (2; 24,9,2,1; 1,3, scale 0 for no waves)
