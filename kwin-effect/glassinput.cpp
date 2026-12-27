@@ -53,7 +53,7 @@ void LiquidGlassEffect::pointerMotion(PointerMotionEvent *event)
                 continue; // beneath it
             }
             if (rimChanges(w->frameGeometry(), *data.litFrom, event->position)) {
-                w->addRepaintFull();
+                relight(w, data);
             }
         }
     }
@@ -122,7 +122,8 @@ void LiquidGlassEffect::pointerButton(PointerButtonEvent *event)
             continue;
         }
         const auto data = m_windows.find(w);
-        if (data == m_windows.end() || !w->window()->borderRadius().isNull()) {
+        // (not in a whole window: there it's all clicks)
+        if (data == m_windows.end() || data->second.sheet || !w->window()->borderRadius().isNull()) {
             return;
         }
         RegionF shape = blurRegion(w);

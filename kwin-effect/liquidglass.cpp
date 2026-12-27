@@ -137,10 +137,18 @@ LiquidGlassEffect::LiquidGlassEffect()
     // the shape the style draws it in; and without the third its rim has only the style's own hairline
     const QString rounded = QStringLiteral("onscreen_rounded.vert");
     if (!m_bevelPass.load(rounded, QStringLiteral("onscreen_bevel.frag")) || !m_windowPass.load(rounded, QStringLiteral("window.frag"))
-        || !m_rimPass.load(rounded, QStringLiteral("rim.frag"))) {
+        || !m_rimPass.load(rounded, QStringLiteral("rim.frag")) || !m_sheetPass.load(rounded, QStringLiteral("sheet.frag"))) {
         qCWarning(KWIN_LIQUIDGLASS) << "Failed to load a Liquid Glass shader";
     }
-    connect(&m_settings, &GlassSettings::changed, this, []() {
+    connect(&m_settings, &GlassSettings::changed, this, [this]() {
+        // (which windows are glass may have changed too)
+        const auto windows = effects->stackingOrder();
+        for (EffectWindow *w : windows) {
+            const auto it = m_windows.find(w);
+            if ((it != m_windows.end() && it->second.sheet) != isSheet(w)) {
+                updateBlurRegion(w);
+            }
+        }
         effects->addRepaintFull();
     });
 
@@ -394,15 +402,18 @@ void LiquidGlassEffect::updateBlurRegion(EffectWindow *w)
         frame = decorationBlurRegion(w);
     }
 
-    if (content.has_value() || frame.has_value()) {
+    const bool sheet = !content && isSheet(w);
+    if (content.has_value() || frame.has_value() || sheet) {
         BlurEffectData &data = m_windows[w];
+        data.sheet = sheet;
         data.content = content;
         data.frame = frame;
         if (!data.blurItem) {
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         }
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
-        data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
+        // (a sheet's is all of the window, however big that gets: KWin cuts this to it)
+        data.blurItem->setEffectBoundingRect(sheet ? RectF(0, 0, 1 << 20, 1 << 20) : blurRegion(w).boundingRect());
     } else {
         if (auto it = m_windows.find(w); it != m_windows.end()) {
             effects->makeOpenGLContextCurrent();
@@ -435,6 +446,9 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     setupDecorationConnections(w);
     connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
         setupDecorationConnections(w);
+        updateBlurRegion(w);
+    });
+    connect(w->window(), &Window::windowClassChanged, this, [this, w]() {
         updateBlurRegion(w);
     });
 
@@ -564,6 +578,9 @@ RegionF LiquidGlassEffect::blurRegion(EffectWindow *w) const
     RegionF region;
 
     if (auto it = m_windows.find(w); it != m_windows.end()) {
+        if (it->second.sheet) {
+            return RegionF(RectF(QPointF(0, 0), w->frameGeometry().size()));
+        }
         const std::optional<RegionF> &content = it->second.content;
         const std::optional<RegionF> &frame = it->second.frame;
         if (content.has_value()) {
@@ -609,15 +626,18 @@ void LiquidGlassEffect::prePaintScreen(ScreenPrePaintData &data)
 
 void LiquidGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
 {
-    if (const auto it = m_windows.find(w); it != m_windows.end() && it->second.bubble.way != LiquidGlassBubble::Still) {
+    const auto it = m_windows.find(w);
+    if (it != m_windows.end() && it->second.bubble.way != LiquidGlassBubble::Still) {
         // or a closed window that has given up its contents wouldn't be painted at all: there's nothing to it now
         // (what it looked like is in windowTexture)
         data.setTransformed();
+    } else if (it != m_windows.end() && it->second.sheet) {
+        data.setTranslucent(); // it says it's opaque: KWin would leave out what's behind it
     }
     effects->prePaintWindow(view, w, data);
 }
 
-bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
+bool LiquidGlassEffect::shouldBlur(const RenderViewport &viewport, const EffectWindow *w, int mask, const WindowPaintData &data) const
 {
     if (effects->activeFullScreenEffect() && !w->data(WindowForceBlurRole).toBool()) {
         return false;
@@ -629,6 +649,12 @@ bool LiquidGlassEffect::shouldBlur(const EffectWindow *w, int mask, const Window
 
     if (const auto it = m_windows.find(const_cast<EffectWindow *>(w)); it != m_windows.end() && it->second.bubble.way != LiquidGlassBubble::Still) {
         return true;
+    }
+
+    if (const auto it = m_windows.find(const_cast<EffectWindow *>(w)); it != m_windows.end() && it->second.sheet) {
+        // it stays glass while KWin scales and moves it (or it would turn opaque as it opens and closes), but not where
+        // another effect takes a picture of it, to bend that: there's nothing behind it there
+        return data.rotationAngle() == 0 && m_currentView && viewport.renderRect() == m_currentView->viewport();
     }
 
     bool scaled = !qFuzzyCompare(data.xScale(), 1.0) && !qFuzzyCompare(data.yScale(), 1.0);
@@ -675,7 +701,8 @@ void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const Rende
     const std::optional<LiquidGlassPlan> drawn = std::exchange(m_drawn, std::nullopt);
 
     // Draw the window over the blurred area: on the effect's own glass if it's one of the style's, or as it is
-    if (!drawn || !drawn->shaped || !drawShaped(renderTarget, viewport, w, deviceRegion, data, *drawn)) {
+    if (!drawn || !drawn->shaped
+        || !(drawn->sheet ? drawSheet(renderTarget, viewport, w, deviceRegion, data, *drawn) : drawShaped(renderTarget, viewport, w, deviceRegion, data, *drawn))) {
         effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
 
@@ -730,7 +757,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
 
     BlurEffectData &blurInfo = it->second;
     BlurRenderData &renderInfo = blurInfo.render[m_currentView];
-    if (!shouldBlur(w, mask, data)) {
+    if (!shouldBlur(viewport, w, mask, data)) {
         return;
     }
 
@@ -748,7 +775,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
     const auto opacity = w->opacity() * data.opacity();
     size_t iterationCount = m_iterationCount;
     float offset = m_offset;
-    const Rect frameRect = blurShape.boundingRect().rounded();
+    Rect frameRect = blurShape.boundingRect().rounded();
     Rect backgroundRect = frameRect;
 
     // plasma-glass: a Liquid Glass surface, which has a shape of its own, and is frosted more lightly than other blur
@@ -759,6 +786,9 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
         iterationCount = frost.iteration;
         offset = frost.offset;
         backgroundRect = glass->area;
+        if (glass->sheet) {
+            frameRect = glass->within;
+        }
     }
 
     const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
@@ -953,7 +983,8 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
     if (glass) {
         const auto client = m_liquidGlassClients.find(w->pid());
         const double lean = m_settings.rippleLean.value_or(m_settings.liquid.amplitude);
-        if (lean > 0) {
+        // (none in a settings window: it would hardly show under the tint, and one this big sloshes on for 7 s)
+        if (lean > 0 && !glass->sheet) {
             const GlassLiquid::Place place{glass->frame, glass->glass, glass->middle, glass->corners, backgroundRect};
             if (const std::optional<double> shown = m_liquid.run(blurInfo.pool, client != m_liquidGlassClients.end() ? &client->second : nullptr, place, m_frameTime, vbo)) {
                 if (*shown > 0) {
@@ -1037,7 +1068,7 @@ void LiquidGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewp
 
     const float modulation = opacity * opacity;
 
-    if (const BorderRadius cornerRadius = w->window()->borderRadius(); !cornerRadius.isNull()) {
+    if (const BorderRadius cornerRadius = w->window()->borderRadius(); !cornerRadius.isNull() && !glass) {
         ShaderManager::instance()->pushShader(m_roundedOnscreenPass.shader.get());
 
         QMatrix4x4 projectionMatrix = viewport.projectionMatrix();

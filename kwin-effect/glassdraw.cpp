@@ -133,13 +133,9 @@ void LiquidGlassEffect::drawBevel(const RenderViewport &viewport, LiquidGlassPla
     ShaderManager::instance()->popShader();
 }
 
-// The window, drawn into a texture, and from there onto glass in its own outline (shaders/window.frag); false: it
-// couldn't be
-bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &drawn)
+// The window with its shadow (`window`, logical px), drawn into a texture, if it has changed since; false: it couldn't be
+bool LiquidGlassEffect::takeWindow(EffectWindow *w, BlurEffectData &info, const RectF &window, double scale, double crossFade)
 {
-    const double scale = viewport.scale();
-    BlurEffectData &info = *drawn.data;
-    const RectF window = snapToPixels(w->expandedGeometry(), scale);
     const QSize size = (window.size() * scale).toSize();
     if (size.isEmpty()) {
         return false;
@@ -162,19 +158,35 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
         // none of it may go on a hardware plane of its own, past this
         info.windowEffect = ItemEffect(w->windowItem());
     }
-    if (info.windowChanged || info.windowOpacity != w->opacity()) {
+    if (info.windowChanged || info.windowOpacity != w->opacity() || info.windowCrossFade != crossFade) {
         info.windowChanged = false;
         info.windowOpacity = w->opacity();
+        info.windowCrossFade = crossFade;
         RenderTarget offscreenTarget(info.windowFramebuffer.get());
         RenderViewport offscreenViewport(window, scale, offscreenTarget, QPoint());
         GLFramebuffer::pushFramebuffer(info.windowFramebuffer.get());
         glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT);
         WindowPaintData plain;
+        // while KWin maximizes or tiles it, an effect after this one lays the
+        // old picture over the new; left at 0 it would draw the old one alone
+        plain.setCrossFadeProgress(crossFade);
         effects->drawWindow(offscreenTarget, offscreenViewport, w, PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT, Region::infinite(), plain);
         GLFramebuffer::popFramebuffer();
     }
+    return true;
+}
 
+// The window, from its texture onto glass in its own outline (shaders/window.frag); false: it couldn't be
+bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &drawn)
+{
+    const double scale = viewport.scale();
+    BlurEffectData &info = *drawn.data;
+    const RectF window = snapToPixels(w->expandedGeometry(), scale);
+    if (!takeWindow(w, info, window, scale, data.crossFadeProgress())) {
+        return false;
+    }
+    const QSize size = info.windowTexture->size();
     const RectF placed = window.translated(data.xTranslation(), data.yTranslation());
     const Rect deviceBackground = viewport.mapToDeviceCoordinates(drawn.area).rounded();
     const Rect windowRect = viewport.mapToDeviceCoordinates(placed).rounded();
@@ -229,6 +241,84 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     return true;
 }
 
+// A whole window as a sheet of glass (shaders/sheet.frag); false: it couldn't be
+bool LiquidGlassEffect::drawSheet(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &drawn)
+{
+    static constexpr const char *names[] = {"papers[0]", "papers[1]", "papers[2]", "papers[3]", "papers[4]", "papers[5]", "papers[6]", "papers[7]"};
+    static_assert(std::size(names) == GlassSettings::s_mostPapers);
+    const double scale = viewport.scale();
+    BlurEffectData &info = *drawn.data;
+    const RectF window = snapToPixels(w->expandedGeometry(), scale);
+    if (!takeWindow(w, info, window, scale, data.crossFadeProgress())) {
+        return false;
+    }
+    // where that goes: KWin scales it about its frame's top left, and moves it
+    const QPointF pivot = w->pos(), moved(data.xTranslation(), data.yTranslation());
+    const RectF placed(pivot + moved + QPointF((window.x() - pivot.x()) * data.xScale(), (window.y() - pivot.y()) * data.yScale()),
+                       QSizeF(window.width() * data.xScale(), window.height() * data.yScale()));
+    const RectF deviceWindow = viewport.mapToDeviceCoordinates(placed);
+    const Rect deviceBackground = viewport.mapToDeviceCoordinates(drawn.area).rounded();
+    const std::optional<int> vertexCount = uploadRects(deviceRegion, deviceWindow.roundedOut(), deviceBackground.topLeft());
+    if (!vertexCount) {
+        return false;
+    }
+    if (*vertexCount == 0) {
+        return true;
+    }
+    const bool zoomed = data.xScale() != 1 || data.yScale() != 1;
+    const QPointF corner = (zoomed ? deviceWindow.topLeft() : QPointF(deviceWindow.rounded().topLeft())) - deviceBackground.topLeft();
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    GLShader *shader = m_sheetPass.shader();
+    ShaderManager::instance()->pushShader(shader);
+    QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
+    projectionMatrix.translate(drawn.background.x(), drawn.background.y());
+    m_sheetPass.set("modelViewProjectionMatrix", projectionMatrix);
+    m_sheetPass.set(drawn.outline, 0);
+    m_sheetPass.set("windowUnit", 0);
+    m_sheetPass.set("windowMatrix", info.windowTexture->matrix(NormalizedCoordinates));
+    m_sheetPass.set("area", QVector4D(corner.x(), corner.y(), info.windowTexture->width(), info.windowTexture->height()));
+    m_sheetPass.set("zoom", QVector2D(data.xScale(), data.yScale()));
+    for (int i = 0; i < m_settings.papers.size(); ++i) {
+        m_sheetPass.set(names[i], m_settings.papers[i]);
+    }
+    m_sheetPass.set("paperCount", int(m_settings.papers.size()));
+    m_sheetPass.set("tint", float(m_settings.sheets.tint));
+    const GlassSettings::Frame &style = *drawn.style;
+    m_sheetPass.set("lines", QVector4D(style.hairline, scale, style.glow, style.glowDepth * scale));
+    // (in the room the window's own shadow has: a menu's is small)
+    const QRectF outer = w->expandedGeometry(), inner = w->frameGeometry();
+    const double room = std::min({inner.left() - outer.left(), inner.top() - outer.top(), outer.right() - inner.right(), outer.bottom() - inner.bottom()});
+    m_sheetPass.set("shade", QVector2D(room > 1 ? style.shadow : 0, std::clamp(room, 1.0, style.shadowSize) * scale));
+    m_sheetPass.set("opacity", float(data.opacity()));
+    m_sheetPass.set("brightness", float(data.brightness()));
+    shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    info.windowTexture->bind();
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    vbo->bindArrays();
+    vbo->draw(GL_TRIANGLES, 0, *vertexCount);
+    vbo->unbindArrays();
+    glDisable(GL_BLEND);
+    info.windowTexture->unbind();
+    ShaderManager::instance()->popShader();
+    return true;
+}
+
+// The light on a window's rim has moved: it's drawn again. Of a sheet, that's big and there to stay, only the rim
+void LiquidGlassEffect::relight(EffectWindow *w, const BlurEffectData &data)
+{
+    const QSizeF size = w->frameGeometry().size();
+    const double in = 5 * s_rimBand + 1;
+    if (!data.sheet || std::min(size.width(), size.height()) < 4 * in) {
+        w->addRepaintFull();
+        return;
+    }
+    w->addRepaint(RectF(0, 0, size.width(), in));
+    w->addRepaint(RectF(0, size.height() - in, size.width(), in));
+    w->addRepaint(RectF(0, in, in, size.height() - 2 * in));
+    w->addRepaint(RectF(size.width() - in, in, in, size.height() - 2 * in));
+}
+
 void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassPlan &drawn)
 {
     const double scale = viewport.scale();
@@ -246,7 +336,7 @@ void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderVi
         const double in = std::min({light.x() - glass.left(), glass.right() - light.x(), light.y() - glass.top(), glass.bottom() - light.y()});
         opposite += (1 - opposite) * smoothStep(0, 40, in);
         if (rimChanges(glass, light, QPointF(m_lightX.target, m_lightY.target))) {
-            w->addRepaintFull(); // it isn't there yet
+            relight(w, *drawn.data); // it isn't there yet
         }
         drawn.data->litFrom = light;
     } else {

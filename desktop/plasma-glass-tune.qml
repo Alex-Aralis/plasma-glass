@@ -113,6 +113,7 @@ Kirigami.ApplicationWindow {
         side.set(0);
         stir.set(0);
         followPointer.set(false);
+        sheets.set(true);
         arrive.set(0);
         osd.set(0);
         save.set(0);
@@ -267,6 +268,34 @@ Kirigami.ApplicationWindow {
                 key: "Glass/dim"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
             }
             Hint { text: "On the dark glasses, what's behind is dimmed where it's so bright (a white window) that the light text wouldn't read. At 0% it shows as it is. Darker views are never changed." }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Settings windows"
+            }
+            QQC2.Switch {
+                id: sheets
+                Kirigami.FormData.label: "Glass:"
+                text: "System Settings and Plasma's own settings"
+                Component.onCompleted: checked = String(store.value("Windows/enabled", "true")) === "true"
+                function set(on: bool): void {
+                    checked = on;
+                    window.put("Windows/enabled", on);
+                }
+                onToggled: set(checked)
+            }
+            Hint { text: "Their windows, title bars and menus, a widget's or the panel's settings, and the menus a right click on the panel or the desktop opens. Info Center too." }
+            Tuner {
+                Kirigami.FormData.label: "Tint:"
+                enabled: sheets.checked
+                key: "Windows/tint"; fallback: 0.62; from: 0.2; to: 1; stepSize: 0.02; percent: true
+            }
+            Hint { text: "How much of the window's own background colour lies over the glass. Less, and more shows through; more, and text is easier to read." }
+            Tuner {
+                Kirigami.FormData.label: "Corners:"
+                enabled: sheets.checked
+                key: "Windows/radius"; fallback: 20; from: 0; to: 40; stepSize: 1; unit: "px"
+            }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true

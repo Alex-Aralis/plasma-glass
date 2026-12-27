@@ -39,9 +39,9 @@ The effect:
 | `glassliquid` | the liquid (`runLiquid()`, `LiquidGlassPool`) |
 | `glassinput.cpp` | clicks and drags on it, KRunner's `Stir()` |
 | `glassoutline` | the outline as the shaders take it, and corners read off a blur region |
-| `glassdraw.cpp` | drawing: the bevel pass's uniforms, `drawShaped()`, `drawRim()` |
+| `glassdraw.cpp` | drawing: the bevel pass's uniforms, `drawShaped()`, `drawSheet()` (settings windows), `drawRim()` |
 | `glasspower` | on battery, and the power profile |
-| `shaders/` | `outline.glsl` (the shape, shared by the next three), `onscreen_bevel` (what's behind), `window` (the glass and what's on it), `rim` (the light on its edge); `fluid` and `surface` (the liquid), `underlay` (its waves beneath the frost) |
+| `shaders/` | `outline.glsl` (the shape, shared by the next four), `onscreen_bevel` (what's behind), `window` (the glass and what's on it), `sheet` (the same for a settings window), `rim` (the light on its edge); `fluid` and `surface` (the liquid), `underlay` (its waves beneath the frost) |
 
 A window is drawn in this order: what's behind it is copied; the liquid steps; on frosted glass its waves go into the copy; that's
 blurred and drawn through the bevel; the window's content on the glass; the rim's light.
@@ -103,6 +103,11 @@ Each has its story in HISTORY.md.
 - Preview recordings repaint everything, the screen only what changed: leftovers show only in the output's own frames.
 - Only repaint while something visibly moves; the light following the pointer goes by `rimChanges()`. With animations off
   (`effects->animationTimeFactor()` 0) everything keeps still.
+- Settings windows (`isSheet()`) are glass by colour (`sheet.frag`): what's painted in one of the scheme's backgrounds
+  (`GlassSettings::papers`) is. No patches to those programs. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
+- A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's
+  maximize effect draws only the old window into it.
+- Never `pkill` a program for a preview: it runs as the user, whose own would go too. Close it through the preview's KWin.
 - Docks and tooltips' edges keep still. Popups next to each other keep `s_skinClear` apart unless `[Shape] merge` is set.
 
 **The effect: motion and the liquid**

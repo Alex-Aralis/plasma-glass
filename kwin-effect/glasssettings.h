@@ -12,8 +12,11 @@
 #include "glasspower.h"
 #include "scene/borderradius.h"
 
+#include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QVector3D>
 #include <QVector4D>
 
 #include <cmath>
@@ -145,6 +148,22 @@ public:
     Osd osd = Osd::Third;
     LiquidGlassBubble::Tuning tuning; // [Shape] foot, letGo, speed: and the way they do
 
+    // [Windows]: whole windows that are glass too, title bar and all: System Settings and Plasma's own settings dialogs.
+    // They paint themselves in the colour scheme's flat backgrounds; those turn into tinted glass (shaders/sheet.frag),
+    // and what's on them stays
+    struct Sheets
+    {
+        QStringList apps; // whose (window classes; none: no window is)
+        double tint = 0.62; // how much of the background's own colour stays over the glass (1: all of it, no glass)
+        double radius = 20; // logical px: their corners
+        bool operator==(const Sheets &) const = default;
+    };
+    Sheets sheets;
+    QList<QVector3D> papers; // the scheme's backgrounds (0..1), at most s_mostPapers
+    static constexpr int s_mostPapers = 8;
+    /// whether a window of this class (resource name and class, as KWin has it) is one of them
+    bool isSheet(const QString &windowClass) const;
+
     // [Power] save: when to go easy on the battery ("profile": in the power-saver profile; "battery": on battery at all;
     // "always"; "never"). The light keeps to its fixed side then, so moving the pointer draws nothing, and the liquid
     // comes to rest sooner
@@ -157,6 +176,8 @@ Q_SIGNALS:
 private:
     void readStyle();
     void readGlass();
+    void readColors();
+    QString m_colors; // the colour scheme's in there
     QString m_plasmarc; // the Plasma style is set in there
     QString m_stylerc; // and that one's own numbers
     QString m_glassrc;

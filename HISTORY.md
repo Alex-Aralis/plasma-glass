@@ -8,6 +8,31 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-27: settings windows are glass
+
+The user: "i'd like the kde settings menus to have the glass theme as well". Taken as System Settings and Plasma's own settings
+windows, title bar and all, and the menus they open.
+
+- **By colour, in the effect** (`isSheet()`, `drawSheet()`, `sheet.frag`), with no patches. Making these windows translucent
+  themselves would have meant patching systemsettings, Kirigami, kcmutils, qqc2-desktop-style and Breeze's style and
+  decoration, and each page that paints a background of its own; and Breeze's decoration gives KWin no region to blur. But they
+  all paint their backgrounds in the scheme's flat colours. So the effect has the window drawn into a texture, and a pixel
+  within 1.6 of 255 of such a colour ("paper") gets the tint's opacity; from there it rises to opaque over 22 of 255, which
+  keeps letters' soft edges without a seam.
+- The papers are Window, View and Header, each with its alternate, the header's while inactive, and Breeze's menus' (70 %
+  Window, 30 % View). A page under a dialog is dimmed as a whole: a paper darkened down to half counts too, if the four pixels
+  around it are the same.
+- What's drawn in just those colours is glass as well: the selected scheme's picture on the Colors page. Harmless.
+- **Maximized, the page was stretched and blurred** at first. The maximize effect comes after this one and lays the old
+  window's picture over the new by `crossFadeProgress()`, which a fresh `WindowPaintData` has at 0: only the old one was drawn
+  into the texture, and nothing had it taken again. It's passed on now, and the picture is taken again whenever it changes.
+- They stay glass while KWin scales and moves them (opening, minimizing), which other blurred windows don't: turning opaque for
+  a quarter second would show. Not where another effect takes their picture (the Overview): there's nothing behind them there.
+- No liquid in them: under the tint its waves were 4 of 255 on a few percent of the pixels, and had KWin repaint for 7 s after
+  each drag.
+- Menus are windows of their own (Wayland popups) of the same class, with corners of at most 12 px. Lists of a combo box are
+  drawn in the window itself and come along with it. Plasma's own context menus are the same kind, so they're glass too.
+
 ## 2026-12-27: the pager's shapes are those of what they stand for
 
 The user, about the pills: "virtual desktops should be indicated by shapes that match the window they represent ie rectangles,

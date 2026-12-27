@@ -36,7 +36,9 @@ notification cruft trimmed.
   it meets the screen's edge: docked, only its top edge bends what's behind. Popups come out of the panel
   (or the screen's side) like a drop splitting off, and go back into it; the volume and brightness popup
   comes down from the screen's top edge into the upper third, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
-  dark glass, that's dimmed. In the power-saver profile the glass moves less.
+  dark glass, that's dimmed. In the power-saver profile the glass moves less. System Settings, Info Center and Plasma's own
+  settings windows (a widget's, the panel's, the desktop's) are sheets of the same glass, title bar and all, and so are the
+  menus they and Plasma open.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
   compact section headers and has no help, settings, pin or clear buttons. Files show where they are on
@@ -217,7 +219,7 @@ Light), a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
 corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding, how fast that goes, when they let go
 and how wide a foot they stand on, and where the volume popup shows), how much a bright view behind dark glass is
-dimmed, when to save power, and a slider for each of the
+dimmed, whether settings windows are glass and how much of their own colour stays over it, when to save power, and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -284,6 +286,10 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
 | | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
 | | `osd` | third | where the volume and brightness popup shows: `third`: a third of the way down the screen, from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
+| `[Windows]` | `enabled` | true | settings windows are glass, and the menus those programs open |
+| | `glass` | systemsettings, kcmshell6, kinfocenter, plasmashell | whose windows (window classes, with commas between); other apps work as far as they paint their backgrounds in the colour scheme's flat colours |
+| | `tint` | 0.62 | how much of the window's own background colour lies over the glass (0-1; 1: all of it) |
+| | `radius` | 20 | px, their corners (menus at most 12) |
 | `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
@@ -425,15 +431,23 @@ an etched diffraction foil lights up in shards of colour where they crest, all s
 Liquid Glass Dark Frost gets the same glass under its dark tint, the foil's colours fully saturated
 (against the dark, Light's 0.8 comes out a little paler and greyer). Only while one of those styles is
 selected (it follows `plasmarc`, no relogin), on Plasma's own surfaces
-(KRunner, popups, notifications, the panel), not on windows with title bars. The glass's corners
+(KRunner, popups, notifications, the panel) and on settings windows (below), not on other windows. The glass's corners
 are read off each surface's shape, whatever their radius; where the glass meets the screen's edge (a
 docked panel) it has no bevel, as it runs on past it; and on thin glass (the panel) the bevel is at
 most 35% of its thickness, refracting proportionally less.
 
 The glass itself, its tint, hairline, glow and shadow, is drawn by the effect too, in the shape it gives it, from the numbers the
 style brings along (`liquidglassrc`, written by generate.py). Without the effect, or with a style that has no such file, the
-style's SVG frame shows, which looks the same at rest. In
-KWin's environment, `KWIN_LIQUID_GLASS_FROST=strength`,
+style's SVG frame shows, which looks the same at rest.
+
+Settings windows know nothing of glass: they paint themselves and their title bars in the colour scheme's flat background
+colours. The effect takes a picture of the window and turns every pixel of just one of those colours into tinted glass;
+text, icons, buttons and pictures stay as they are. So no program is patched, any page works, and it follows the colour
+scheme. What that costs: something drawn in exactly a background's colour is see-through too, such as the picture of the scheme in
+use on the Colors page. Maximized or tiled, they have no rim or corners where they meet the screen's edge or the panel.
+`[Windows]` in `~/.config/plasma-glassrc` says which windows (see [Tuning](#tuning-the-glass-and-krunners-liquid-live)).
+
+In KWin's environment, `KWIN_LIQUID_GLASS_FROST=strength`,
 `KWIN_LIQUID_GLASS_BEVEL=width,refraction,dispersion,sharpness` and
 `KWIN_LIQUID_GLASS_RIPPLE=scale,dispersion` override them (2; 24,9,2,1; 1,3, scale 0 for no waves)
 

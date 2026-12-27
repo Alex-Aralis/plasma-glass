@@ -38,6 +38,14 @@ static constexpr double s_osdGap = 14;
 static constexpr double s_osdSpeed = 1.5;
 static constexpr double s_osdNudge = 70;
 static constexpr double s_osdBulge = 110;
+// The corners of a settings window's menus and tooltips (logical px), if the window's own aren't smaller still
+static constexpr double s_menuRadius = 12;
+
+// A menu, a list or a tooltip some window opens. Plasma's own tooltips say that's what they are, and aren't one
+static bool isMenu(const EffectWindow *w)
+{
+    return w->isPopupWindow() && !w->isTooltip() && !w->internalWindow();
+}
 
 // A notification's popup: they come and go beside each other
 static bool isPopup(const EffectWindow *w)
@@ -418,26 +426,60 @@ static BorderRadius snapped(const BorderRadius &corners, const GlassSettings::Fr
     return BorderRadius(one(corners.topLeft()), one(corners.topRight()), one(corners.bottomRight()), one(corners.bottomLeft()));
 }
 
+// Whether a window is a sheet of glass as a whole: a settings window ([Windows] glass), or a menu, a list or a tooltip
+// one opens. The former has a title bar, but for one that hides it while it's maximized; the latter is a Wayland popup.
+// What else Plasma shows (a panel, a launcher, a tooltip of its own) comes with glass
+bool LiquidGlassEffect::isSheet(EffectWindow *w) const
+{
+    if (!m_settings.glass() || !m_bevelPass || !m_sheetPass || m_settings.papers.isEmpty() || w->isFullScreen() || !m_settings.isSheet(w->windowClass())) {
+        return false;
+    }
+    if (isMenu(w)) {
+        return true;
+    }
+    return (w->isNormalWindow() || w->isDialog()) && (w->decoration() || w->window()->maximizeMode() == MaximizeFull);
+}
+
+// A sheet's corners, and which of its sides (left, top, right, bottom) lie against the screen's or a panel's edge: it's
+// maximized or tiled there, and has neither corners nor a rim
+BorderRadius LiquidGlassEffect::sheetCorners(const EffectWindow *w, const RectF &frame, double zoom, bool (&flush)[4]) const
+{
+    if (w->window()->maximizeMode() != MaximizeRestore || w->window()->quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
+        const RectF room = effects->clientArea(MaximizeArea, w);
+        flush[0] = std::abs(frame.left() - room.left()) < 1;
+        flush[1] = std::abs(frame.top() - room.top()) < 1;
+        flush[2] = std::abs(frame.right() - room.right()) < 1;
+        flush[3] = std::abs(frame.bottom() - room.bottom()) < 1;
+    }
+    const double radius = (isMenu(w) ? std::min(s_menuRadius, m_settings.sheets.radius) : m_settings.sheets.radius) * zoom;
+    const auto corner = [&](int one, int other) {
+        return flush[one] || flush[other] ? 0 : radius;
+    };
+    return BorderRadius(corner(0, 1), corner(1, 2), corner(2, 3), corner(3, 0));
+}
+
 // How a window's glass is drawn in this frame, if it's a Liquid Glass surface: a Plasma frame (no decoration) whose
-// corners its mask rounds off, or a panel, which docked may have none. `blurShape`: what's blurred behind it, on the
-// desktop.
+// corners its mask rounds off, or a panel, which docked may have none; or a whole window (isSheet()). `blurShape`: what's
+// blurred behind it, on the desktop.
 std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport &viewport, EffectWindow *w, BlurEffectData &info, const RegionF &blurShape, const Region &deviceRegion, const WindowPaintData &data)
 {
-    LiquidGlassPlan plan{.data = &info, .frame = blurShape.boundingRect()};
-    const bool glassy = m_settings.glass() && m_bevelPass && w->window()->borderRadius().isNull();
+    LiquidGlassPlan plan{.data = &info, .frame = blurShape.boundingRect(), .sheet = info.sheet};
+    const bool sheet = plan.sheet, zoomed = data.xScale() != 1 || data.yScale() != 1;
+    const bool glassy = m_settings.glass() && m_bevelPass && (sheet || w->window()->borderRadius().isNull());
+    bool flush[4] = {false, false, false, false};
     if (glassy) {
-        plan.corners = liquidGlassCorners(blurShape, plan.frame);
+        plan.corners = sheet ? sheetCorners(w, plan.frame, std::min(data.xScale(), data.yScale()), flush) : liquidGlassCorners(blurShape, plan.frame);
     }
-    if (!glassy || (plan.corners.isNull() && !w->isDock())) {
+    if (!glassy || (plan.corners.isNull() && !w->isDock() && !sheet)) {
         dropWindowTexture(info);
         return std::nullopt;
     }
     plan.frosted = m_settings.frosted;
-    plan.style = m_settings.frameWith(plan.corners, w->isDock());
+    plan.style = sheet ? &m_settings.popup : m_settings.frameWith(plan.corners, w->isDock());
     if (!plan.style && info.windowTexture) {
         plan.style = &m_settings.popup; // it was the frame before: it doesn't turn into another's from one to the next
     }
-    if (plan.style) {
+    if (plan.style && !sheet) {
         plan.corners = snapped(plan.corners, *plan.style);
     }
     plan.opacity = w->opacity() * data.opacity();
@@ -453,6 +495,14 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     // (the middle of the glass has the window's here in it: its own, but while it grows into a window that has grown)
     plan.middle = bubbling ? bubble.home(frame, m_frameTime).center() : frame.center();
     plan.area = frameRect;
+    if (sheet) {
+        // (its frame may lie between px, and past the screen's edge, where there's nothing behind it)
+        plan.area = frame.roundedOut();
+        plan.within = plan.area.intersected(viewport.renderRect().rounded());
+        if (plan.within.isEmpty()) {
+            plan.within = plan.area;
+        }
+    }
 
     QList<NextGlass> nextTo;
     // how far each of its edges may come out, for what's next to it (left, top, right, bottom; logical px)
@@ -469,9 +519,8 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     // (drawShaped()). A docked panel has none, but for what's splitting off it. While that shape moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
     // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
     // the screen's edge: there's nothing to fetch.
-    plan.shaped = m_windowPass && plan.style && (!nextTo.isEmpty() || !plan.corners.isNull())
-        && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
-    if (plan.shaped) {
+    plan.shaped = sheet || (m_windowPass && plan.style && (!nextTo.isEmpty() || !plan.corners.isNull()) && !zoomed && data.rotationAngle() == 0);
+    if (plan.shaped && !sheet) {
         LiquidGlassSkin &skin = info.skin;
         const QPointF shift(data.xTranslation(), data.yTranslation());
         if (m_frameTime > skin.shiftTime) {
@@ -540,7 +589,7 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
                 plan.beyond = std::max(plan.beyond, n.joined);
             }
         }
-    } else {
+    } else if (!sheet) {
         dropWindowTexture(info);
     }
     plan.background = plan.area.scaled(viewport.scale()).rounded();
@@ -555,7 +604,7 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     }
     const auto boxOf = [&](const RectF &rect, bool still, float left, float top, float right, float bottom) {
         // (a bubble's would jitter, rounded)
-        const RectF box = (still ? RectF(rect.rounded()).scaled(scale).rounded() : rect.scaled(scale)).translated(-QPointF(plan.background.topLeft()));
+        const RectF box = (sheet && !zoomed ? RectF(rect.scaled(scale).rounded()) : still && !sheet ? RectF(rect.rounded()).scaled(scale).rounded() : rect.scaled(scale)).translated(-QPointF(plan.background.topLeft()));
         return QVector4D(box.x() + (box.width() + right - left) / 2, box.y() + (box.height() + bottom - top) / 2,
                          (box.width() + left + right) / 2, (box.height() + top + bottom) / 2);
     };
@@ -564,9 +613,14 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     bool meets = false;
     const auto ownBox = [&](const RectF &rect, bool still) {
         float left = 0, top = 0, right = 0, bottom = 0;
-        if (const LogicalOutput *output = w->screen()) {
+        const float out = (bevel.x() + 1) * scale;
+        if (sheet) {
+            left = flush[0] ? out : 0;
+            top = flush[1] ? out : 0;
+            right = flush[2] ? out : 0;
+            bottom = flush[3] ? out : 0;
+        } else if (const LogicalOutput *output = w->screen()) {
             const RectF screen = output->geometryF();
-            const float out = (bevel.x() + 1) * scale;
             left = rect.left() <= screen.left() + 0.5 ? out : 0;
             top = rect.top() <= screen.top() + 0.5 ? out : 0;
             right = rect.right() >= screen.right() - 0.5 ? out : 0;

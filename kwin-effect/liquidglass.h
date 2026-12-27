@@ -53,6 +53,9 @@ struct BlurEffectData
 
     std::unique_ptr<BackgroundEffectItem> blurItem;
 
+    /// plasma-glass: the whole window is a sheet of glass (GlassSettings::Sheets)
+    bool sheet = false;
+
     /// plasma-glass: its liquid; its edges; and the window as it draws itself, for the effect to put on its glass
     /// (shaders/window.frag)
     LiquidGlassPool pool;
@@ -63,6 +66,7 @@ struct BlurEffectData
     std::unique_ptr<GLFramebuffer> windowFramebuffer;
     bool windowChanged = true; // it has drawn something new since
     double windowOpacity = 1; // its own, when that was taken
+    double windowCrossFade = 0; // how far KWin had faded its old picture out by then
     ItemEffect windowEffect;
 
     /// where the light on its rim was when it was last drawn (px on the desktop)
@@ -81,6 +85,8 @@ struct LiquidGlassPlan
     QPointF middle; // the spot of the window that goes in the glass's middle
     BorderRadius corners; // the frame's
     bool docked = false; // it's a panel against the screen's edge
+    bool sheet = false; // it's a whole window (drawSheet()), and that much of its background is there to be fetched
+    Rect within; // (logical px)
     Rect area; // the background it's drawn on, logical px
     Rect background; // and device px
     // How much of what's past the frame goes into its frost. At rest there's none of that, only the frame's edge going
@@ -160,7 +166,10 @@ private:
     RegionF blurRegion(EffectWindow *w) const;
     RegionF decorationBlurRegion(const EffectWindow *w) const;
     bool decorationSupportsBlurBehind(const EffectWindow *w) const;
-    bool shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const;
+    bool shouldBlur(const RenderViewport &viewport, const EffectWindow *w, int mask, const WindowPaintData &data) const;
+    bool isSheet(EffectWindow *w) const;
+    BorderRadius sheetCorners(const EffectWindow *w, const RectF &frame, double zoom, bool (&flush)[4]) const;
+    void relight(EffectWindow *w, const BlurEffectData &data);
     void updateBlurRegion(EffectWindow *w);
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data);
     GLTexture *ensureNoiseTexture();
@@ -183,6 +192,8 @@ private:
     void drawBevel(const RenderViewport &viewport, LiquidGlassPlan &plan, GLTexture *blurred, GLTexture *sharp, float offset, const QVector2D &waves, int vertexCount, GLVertexBuffer *vbo);
     void drawRim(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, const LiquidGlassPlan &plan);
     bool drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &plan);
+    bool drawSheet(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &plan);
+    bool takeWindow(EffectWindow *w, BlurEffectData &info, const RectF &window, double scale, double crossFade);
     std::optional<int> uploadRects(const Region &deviceRegion, const Rect &deviceRect, const QPointF &origin, const Rect &hole = Rect());
     // glassinput.cpp
     void stepLight();
@@ -214,6 +225,7 @@ private:
     GlassLiquid m_liquid{m_settings};
     GlassPass m_bevelPass; // the blur seen through the glass's bevel (shaders/onscreen_bevel.frag)
     GlassPass m_windowPass; // the glass, and what the window has on it (shaders/window.frag)
+    GlassPass m_sheetPass; // a whole window on it (shaders/sheet.frag)
     GlassPass m_rimPass; // the light on its rim, over the window (shaders/rim.frag)
     Region m_painted; // what of the screen is being painted, device px
     std::unordered_map<EffectWindow *, double> m_added; // s: when the windows not drawn yet came

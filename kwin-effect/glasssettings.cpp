@@ -10,6 +10,7 @@
 #include <KDirWatch>
 #include <KSharedConfig>
 
+#include <QColor>
 #include <QStandardPaths>
 #include <QStringList>
 
@@ -58,6 +59,9 @@ static constexpr double s_savingSlosh = 0.5;
 // What the styles' frames are drawn with, if the one in use doesn't say (it's older)
 static constexpr GlassSettings::Frame s_popupFrame{26, 0.14, 0.04, 14, 0.24, 40};
 static constexpr GlassSettings::Frame s_panelFrame{16, 0.14, 0.04, 8, 0.24, 24};
+// Whole windows of glass: System Settings (also as KRunner and the tray open single pages of it), Info Center, and
+// Plasma's own dialogs (a widget's, the panel's and the desktop's settings)
+static const QStringList s_sheetApps{QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"), QStringLiteral("plasmashell")};
 
 GlassSettings::GlassSettings()
     : bevel(s_liquidGlassBevel)
@@ -79,10 +83,14 @@ GlassSettings::GlassSettings()
     m_plasmarc = config + QStringLiteral("/plasmarc");
     m_glassrc = config + QStringLiteral("/plasma-glassrc");
     KDirWatch::self()->addFile(m_plasmarc);
+    m_colors = config + QStringLiteral("/kdeglobals");
     KDirWatch::self()->addFile(m_glassrc);
+    KDirWatch::self()->addFile(m_colors);
     const auto configChanged = [this](const QString &path) {
         if (path == m_plasmarc || path == m_stylerc) {
             readStyle();
+        } else if (path == m_colors) {
+            readColors();
         } else if (path == m_glassrc) {
             readGlass();
         }
@@ -93,12 +101,14 @@ GlassSettings::GlassSettings()
     connect(&m_power, &GlassPower::changed, this, &GlassSettings::readGlass);
     readStyle();
     readGlass();
+    readColors();
 }
 
 GlassSettings::~GlassSettings()
 {
     KDirWatch::self()->removeFile(m_plasmarc);
     KDirWatch::self()->removeFile(m_glassrc);
+    KDirWatch::self()->removeFile(m_colors);
     if (!m_stylerc.isEmpty()) {
         KDirWatch::self()->removeFile(m_stylerc);
     }
@@ -160,6 +170,44 @@ void GlassSettings::readStyle()
         innerLine = innerLineNow;
         Q_EMIT changed();
     }
+}
+
+// The flat colours windows paint their backgrounds in. Header is the title bar's too, and has others while its window
+// isn't the active one
+void GlassSettings::readColors()
+{
+    KSharedConfig::Ptr globals = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+    globals->reparseConfiguration();
+    QList<QVector3D> now;
+    const auto add = [&now](const KConfigGroup &group, const char *key) {
+        const QColor color = group.readEntry(key, QColor());
+        const QVector3D paper(color.redF(), color.greenF(), color.blueF());
+        if (color.isValid() && !now.contains(paper) && now.size() < s_mostPapers) {
+            now.append(paper);
+        }
+    };
+    const KConfigGroup header = globals->group(QStringLiteral("Colors:Header"));
+    for (const KConfigGroup &group : {globals->group(QStringLiteral("Colors:Window")), globals->group(QStringLiteral("Colors:View")), header, header.group(QStringLiteral("Inactive"))}) {
+        add(group, "BackgroundNormal");
+        add(group, "BackgroundAlternate");
+    }
+    // and Breeze's menus and frames, which are in between (Helper::frameBackgroundColor())
+    if (now.size() >= 2 && now.size() < s_mostPapers) {
+        const QColor view = globals->group(QStringLiteral("Colors:View")).readEntry("BackgroundNormal", QColor());
+        now.append(now.first() + 0.3f * (QVector3D(view.redF(), view.greenF(), view.blueF()) - now.first()));
+    }
+    if (now != papers) {
+        papers = now;
+        Q_EMIT changed();
+    }
+}
+
+bool GlassSettings::isSheet(const QString &windowClass) const
+{
+    const QStringList names = windowClass.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    return std::any_of(names.begin(), names.end(), [this](const QString &name) {
+        return sheets.apps.contains(name.section(QLatin1Char('.'), -1), Qt::CaseInsensitive) || sheets.apps.contains(name, Qt::CaseInsensitive);
+    });
 }
 
 void GlassSettings::readGlass()
@@ -263,7 +311,18 @@ void GlassSettings::readGlass()
     tuning.letGo = std::clamp(shapeGroup.readEntry("letGo", 0.58), 0.4, 1.5);
     tuning.speed = std::clamp(shapeGroup.readEntry("speed", 1.0), 0.25, 3.0);
 
-    if (bevelNow != bevel || frostNow != frost || dimNow != dim || lightNow != m_light || darkFrostNow != m_darkFrost || rimLight != rim || shapeNow != shape) {
+    // [Windows]: whole windows of glass
+    const KConfigGroup windows = glassrc->group(QStringLiteral("Windows"));
+    Sheets sheetsNow;
+    if (windows.readEntry("enabled", true)) {
+        sheetsNow.apps = windows.readEntry("glass", s_sheetApps);
+        sheetsNow.apps.removeAll(QString());
+    }
+    sheetsNow.tint = std::clamp(windows.readEntry("tint", sheetsNow.tint), 0.0, 1.0);
+    sheetsNow.radius = std::clamp(windows.readEntry("radius", sheetsNow.radius), 0.0, 48.0);
+
+    if (sheetsNow != sheets || bevelNow != bevel || frostNow != frost || dimNow != dim || lightNow != m_light || darkFrostNow != m_darkFrost || rimLight != rim || shapeNow != shape) {
+        sheets = sheetsNow;
         rim = rimLight;
         shape = shapeNow;
         bevel = bevelNow;
