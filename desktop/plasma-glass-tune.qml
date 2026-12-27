@@ -114,7 +114,7 @@ Kirigami.ApplicationWindow {
         stir.set(0);
         followPointer.set(false);
         arrive.set(0);
-        osd.set(true);
+        osd.set(0);
         save.set(0);
     }
 
@@ -318,19 +318,22 @@ Kirigami.ApplicationWindow {
             }
             Hint { text: "How far the glass flares out where it stands on the panel or the screen's side, before it lets go." }
 
-            QQC2.Switch {
+            QQC2.ComboBox {
                 id: osd
                 Kirigami.FormData.label: "Volume and brightness:"
-                enabled: arrive.currentIndex === 0
-                text: "Their popup comes out of the panel"
-                Component.onCompleted: checked = String(store.value("Shape/osd", "true")) === "true"
-                function set(on: bool): void {
-                    checked = on;
-                    window.put("Shape/osd", on);
+                readonly property var keys: ["center", "top", "panel", "kde"]
+                model: ["Middle of the screen", "Top of the screen", "Above the panel", "Where KDE has it"]
+                Component.onCompleted: {
+                    const saved = String(store.value("Shape/osd", "center"));
+                    currentIndex = Math.max(0, keys.indexOf(saved === "false" ? "kde" : saved));
                 }
-                onToggled: set(checked)
+                function set(index: int): void {
+                    currentIndex = index;
+                    window.put("Shape/osd", keys[index]);
+                }
+                onActivated: index => set(index)
             }
-            Hint { text: "And stays just over it, its liquid thrown up or down the bar with each step. Off, it swells up where KDE has it, two thirds down the screen; over a full-screen window it always does." }
+            Hint { text: "Where their popup shows. In the middle and at the top it comes down from the screen's top edge, above the panel it comes out of that; its liquid is thrown up or down the bar with each step. KDE has it two thirds down the screen, and there it swells up in place." }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true

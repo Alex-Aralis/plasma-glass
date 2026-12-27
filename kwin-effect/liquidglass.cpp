@@ -441,9 +441,9 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     updateBlurRegion(w);
     if (w->isOnScreenDisplay()) {
         connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this, w]() { // (KWin puts it back as its size changes)
-            seatOnPanel(w);
+            seatOsd(w);
         });
-        seatOnPanel(w);
+        seatOsd(w);
     }
 }
 

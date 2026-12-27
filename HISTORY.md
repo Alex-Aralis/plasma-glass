@@ -48,7 +48,7 @@ aesthetic?") and then: "go on all".
 - **Repaints**: how long the liquid runs on after a push went by the average of the glass's sides, so the panel repainted for
   15 s after a click for waves that were gone after 1.5. It goes by both sides now: the panel 1.9 s, KRunner's bar 2.3 (8.3
   before), a notification 3.0 (5.8), the launcher 7.3 (12.6).
-- **The volume popup** splits off a bottom panel like an applet's popup does and sits right above it (`seatOnPanel()`; KDE puts
+- **The volume popup** splits off a bottom panel like an applet's popup does and sits right above it (`seatOsd()`; KDE puts
   it two thirds down the screen). `/org/kde/osdService`'s `osdProgress` signal says which way the level went, and the liquid is
   pushed that way (`LiquidGlassPool::nudge`). Over a full-screen window or without such a panel it's a bubble in KDE's place.
 - **Pills** (generate.py's `tasks_svg()`, `pager_svg()`, `tabbar_svg()`) in place of Breeze's blue boxes. KSvg takes a whole
@@ -72,6 +72,13 @@ aesthetic?") and then: "go on all".
   the panel is a new window, and for five frames there were two drops, one inside the other, the old one's liquid lost with it.
   The new window takes the old one's drop as it is and goes on from there (`takeOver()`): its clocks, skin and liquid; the old
   one isn't drawn any more (`gone`). Not notifications, which come and go beside each other.
+
+## 2026-12-27: the volume popup, in the middle
+
+The user: "when the volume and brightness etc controls spawn in, move them to the center of the screen instead of the bottom,
+and/or maybe down from the down from the top of the screen". Both: it comes down from the top edge, as KRunner does, into the
+middle (`seatOsd()`, `[Shape] osd=center`); `top` leaves it just below that edge, `panel` is the day before's. It can be read
+after 0.15 s and is there after 0.5 s.
 
 ## 2026-12-27: KRunner flickered as it came in
 

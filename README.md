@@ -35,7 +35,7 @@ notification cruft trimmed.
   a popup sliding up sloshes it as it stops, as dragging KRunner does. The panel's glass rounds off at its edges too, but not where
   it meets the screen's edge: docked, only its top edge bends what's behind. Popups come out of the panel
   (or the screen's side) like a drop splitting off, and go back into it; the volume and brightness popup
-  too, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
+  comes down from the screen's top edge into the middle, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
   dark glass, that's dimmed. In the power-saver profile the glass moves less.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
@@ -216,7 +216,7 @@ run faster where it's deeper), so waves don't set out or come back ruler-straigh
 Light), a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
 corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding, how fast that goes, when they let go
-and how wide a foot they stand on, and whether the volume popup does it too), how much a bright view behind dark glass is
+and how wide a foot they stand on, and where the volume popup shows), how much a bright view behind dark glass is
 dimmed, when to save power, and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
@@ -283,7 +283,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `speed` | 1 | how fast popups split off (0.25-3; 2: twice as fast) |
 | | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
 | | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
-| | `osd` | true | the volume and brightness popup splits off a bottom panel as well and sits just above it (over a full-screen window it swells up where KDE puts it); `false`: as KDE has it |
+| | `osd` | center | where the volume and brightness popup shows: `center`: the middle of the screen, down from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
 | `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,

@@ -48,7 +48,7 @@ for scene in "$@"; do
                 STEPS='' KWIN_ENV='' sh "$HERE/record.sh" "$OUTDIR/$scene.mp4" "settings" ;;
         osd)  # louder, and louder again
             printf '%s\n' "0.1 $osd 40" "1.3 $osd 45" "1.5 $osd 50" >"$STEPS"
-            CROP=420 START=350 CROP_WIDTH=900 SECONDS_CAPTURED=2.6 SETTLE=0.3 sh "$HERE/panel.sh" "$OUTDIR/$scene.mp4" ;;
+            CROP=1000 START=350 CROP_WIDTH=900 SECONDS_CAPTURED=2.6 SETTLE=0.3 sh "$HERE/panel.sh" "$OUTDIR/$scene.mp4" ;;
         click)  # on the panel
             # shellcheck disable=SC2016
             printf '%s\n' '0.1 printf "move 800 975\nwait 50\ndown\nwait 60\nup\nwait 60\n" | "$FAKEINPUT"' >"$STEPS"

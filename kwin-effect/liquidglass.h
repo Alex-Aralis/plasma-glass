@@ -176,8 +176,8 @@ private:
     int sideOf(EffectWindow *w, const RectF &frame) const;
     void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
     bool splitsOff(const EffectWindow *w) const;
-    std::optional<RectF> panelBelow(const EffectWindow *w) const;
-    void seatOnPanel(EffectWindow *w);
+    std::optional<RectF> panelAcross(const EffectWindow *w, bool top) const;
+    void seatOsd(EffectWindow *w);
     LiquidGlassNeck neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     // glassdraw.cpp
     void drawBevel(const RenderViewport &viewport, LiquidGlassPlan &plan, GLTexture *blurred, GLTexture *sharp, float offset, const QVector2D &waves, int vertexCount, GLVertexBuffer *vbo);

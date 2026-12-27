@@ -31,7 +31,7 @@ static constexpr qreal s_thinBevel = 0.35;
 static constexpr double s_skinClear = 3;
 static constexpr double s_neckReach = 44;
 static constexpr double s_neckWidth = 0.3;
-// The volume's popup: how far over the panel it sits (logical px), how much faster it comes and goes than others (it's gone
+// The volume's popup: how far off the panel or the screen's top it sits (logical px), how much faster it comes and goes than others (it's gone
 // again in two seconds), and how far its liquid is thrown at each step (logical px: LiquidGlassPool::nudge), and how
 // fast the end it runs to sets out (px/s)
 static constexpr double s_osdGap = 14;
@@ -67,7 +67,7 @@ bool LiquidGlassEffect::bubbles(EffectWindow *w) const
 int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
 {
     if (w->isOnScreenDisplay()) {
-        return 3;
+        return m_settings.osd == GlassSettings::Osd::Center || m_settings.osd == GlassSettings::Osd::Top ? 1 : 3;
     }
     const RectF screen = w->screen()->geometryF();
     const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
@@ -93,8 +93,8 @@ int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
     return w->isAppletPopup() ? std::min_element(gaps, gaps + 4) - gaps : 1; // KRunner, wherever it is
 }
 
-// The panel along the bottom of a window's screen, if it's to be seen: a full-screen window covers it
-std::optional<RectF> LiquidGlassEffect::panelBelow(const EffectWindow *w) const
+// The panel along the bottom (or the top) of a window's screen, if it's to be seen: a full-screen window covers it
+std::optional<RectF> LiquidGlassEffect::panelAcross(const EffectWindow *w, bool top) const
 {
     const EffectWindow *active = effects->activeWindow();
     if (!w->screen() || (active && active->isFullScreen() && active->screen() == w->screen())) {
@@ -106,33 +106,49 @@ std::optional<RectF> LiquidGlassEffect::panelBelow(const EffectWindow *w) const
             continue;
         }
         const RectF panel = glassOf(other, info);
-        if (panel.width() > panel.height() && panel.top() > screen.center().y() && panel.left() < screen.center().x() && panel.right() > screen.center().x()) {
+        const bool there = top ? panel.bottom() < screen.center().y() : panel.top() > screen.center().y();
+        if (panel.width() > panel.height() && there && panel.left() < screen.center().x() && panel.right() > screen.center().x()) {
             return panel;
         }
     }
     return std::nullopt;
 }
 
-// The volume's popup: KWin has it two thirds down the screen. Splitting off, it comes out of the panel and stays just over
-// it; where there's none to be seen it swells up in KWin's place
-void LiquidGlassEffect::seatOnPanel(EffectWindow *w)
+// The volume's popup goes where it's set to: KWin has it two thirds down the screen. (By the panel only where there's one
+// to be seen)
+void LiquidGlassEffect::seatOsd(EffectWindow *w)
 {
-    if (m_settings.arrive != GlassSettings::Arrive::Split || !m_settings.osd || !m_settings.glass() || effects->animationTimeFactor() <= 0) {
+    const RectF frame = w->frameGeometry();
+    if (m_settings.osd == GlassSettings::Osd::Kde || !m_settings.glass() || !w->screen() || frame.isEmpty()) {
         return;
     }
-    if (const std::optional<RectF> panel = panelBelow(w)) {
-        const RectF frame = w->frameGeometry();
-        const QPointF to(frame.x(), std::round(panel->top() - s_osdGap - frame.height()));
-        if (!frame.isEmpty() && frame.topLeft() != to) {
-            w->window()->move(to);
-        }
+    const RectF screen = w->screen()->geometryF();
+    const double middle = screen.center().x() - frame.width() / 2;
+    QPointF to;
+    if (m_settings.osd == GlassSettings::Osd::Center) {
+        to = QPointF(middle, screen.center().y() - frame.height() / 2);
+    } else if (m_settings.osd == GlassSettings::Osd::Top) {
+        const std::optional<RectF> panel = panelAcross(w, true);
+        to = QPointF(middle, (panel ? panel->bottom() : screen.top()) + s_osdGap);
+    } else if (const std::optional<RectF> panel = panelAcross(w, false)) {
+        to = QPointF(middle, panel->top() - s_osdGap - frame.height());
+    } else {
+        return;
+    }
+    to = QPointF(std::round(to.x()), std::round(to.y()));
+    // (this comes again for the move it makes, and KWin may have put it on whole pixels meanwhile)
+    if ((frame.topLeft() - to).manhattanLength() >= 1.5) {
+        w->window()->move(to);
     }
 }
 
 // Whether a window that comes as a drop splits off something, not swells up where it is
 bool LiquidGlassEffect::splitsOff(const EffectWindow *w) const
 {
-    return m_settings.arrive == GlassSettings::Arrive::Split && (!w->isOnScreenDisplay() || (m_settings.osd && panelBelow(w)));
+    if (m_settings.arrive != GlassSettings::Arrive::Split) {
+        return false;
+    }
+    return !w->isOnScreenDisplay() || (m_settings.osd != GlassSettings::Osd::Kde && (m_settings.osd != GlassSettings::Osd::Panel || panelAcross(w, false)));
 }
 
 // The volume's popup shows a new level: its liquid is thrown that way
@@ -275,6 +291,7 @@ void LiquidGlassEffect::slotWindowClosed(EffectWindow *w)
     const double now = glassNow();
     if (const bool splits = splitsOff(w); bubble.way == LiquidGlassBubble::Still && splits != bubble.splits) {
         bubble.splits = splits; // set otherwise since it came
+        bubble.side = sideOf(w, frameOf(w, it->second));
     }
     bubble.from = bubble.open(now);
     bubble.turned = bubble.on(now);

@@ -253,7 +253,12 @@ void GlassSettings::readGlass()
     const QString arriveNow = shapeGroup.readEntry("arrive", QStringLiteral("split"));
     arrive = arriveNow == QLatin1String("slide") ? Arrive::Slide : arriveNow == QLatin1String("bubble") ? Arrive::Bubble : Arrive::Split;
 
-    osd = shapeGroup.readEntry("osd", true);
+    // (it was true for the panel and false for KDE's until 2026-12-27)
+    const QString osdNow = shapeGroup.readEntry("osd", QStringLiteral("center"));
+    osd = osdNow == QLatin1String("top") ? Osd::Top
+        : osdNow == QLatin1String("panel") ? Osd::Panel
+        : osdNow == QLatin1String("kde") || osdNow == QLatin1String("false") ? Osd::Kde
+                                                                                : Osd::Center;
     tuning.foot = std::clamp(shapeGroup.readEntry("foot", 1.0), 0.0, 2.0);
     tuning.letGo = std::clamp(shapeGroup.readEntry("letGo", 0.58), 0.4, 1.5);
     tuning.speed = std::clamp(shapeGroup.readEntry("speed", 1.0), 0.25, 3.0);
