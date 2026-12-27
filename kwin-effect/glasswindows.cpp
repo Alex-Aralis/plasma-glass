@@ -427,8 +427,8 @@ static BorderRadius snapped(const BorderRadius &corners, const GlassSettings::Fr
 }
 
 // Whether a window is a sheet of glass as a whole: a settings window ([Windows] glass), or a menu, a list or a tooltip
-// one opens. The former has a title bar, but for one that hides it while it's maximized; the latter is a Wayland popup.
-// What else Plasma shows (a panel, a launcher, a tooltip of its own) comes with glass
+// one opens. The former has a title bar, or would if the user hadn't taken it off (a window rule, or while it's maximized);
+// the latter is a Wayland popup. What else Plasma shows (a panel, a launcher, a tooltip of its own) comes with glass
 bool LiquidGlassEffect::isSheet(EffectWindow *w) const
 {
     if (!m_settings.glass() || !m_bevelPass || !m_sheetPass || m_settings.papers.isEmpty() || w->isFullScreen() || !m_settings.isSheet(w->windowClass())) {
@@ -437,7 +437,7 @@ bool LiquidGlassEffect::isSheet(EffectWindow *w) const
     if (isMenu(w)) {
         return true;
     }
-    return (w->isNormalWindow() || w->isDialog()) && (w->decoration() || w->window()->maximizeMode() == MaximizeFull);
+    return (w->isNormalWindow() || w->isDialog()) && (w->decoration() || w->window()->noBorder() || w->window()->maximizeMode() == MaximizeFull);
 }
 
 // A sheet's corners, and which of its sides (left, top, right, bottom) lie against the screen's or a panel's edge: it's

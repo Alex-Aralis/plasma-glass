@@ -30,6 +30,9 @@ windows, title bar and all, and the menus they open.
   a quarter second would show. Not where another effect takes their picture (the Overview): there's nothing behind them there.
 - No liquid in them: under the tint its waves were 4 of 255 on a few percent of the pixels, and had KWin repaint for 7 s after
   each drag.
+- **"the settings menus don't seem to be updated"**: the user has a window rule that takes the title bar off every window, and
+  only windows with one were made glass. `noBorder()` counts as having one now. The previews had shown it working: they didn't
+  copy `kwinrulesrc`. They do now.
 - Menus are windows of their own (Wayland popups) of the same class, with corners of at most 12 px. Lists of a combo box are
   drawn in the window itself and come along with it. Plasma's own context menus are the same kind, so they're glass too.
 

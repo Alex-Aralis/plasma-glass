@@ -107,6 +107,7 @@ Each has its story in HISTORY.md.
   (`GlassSettings::papers`) is. No patches to those programs. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
 - A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's
   maximize effect draws only the old window into it.
+- The user's windows have no title bars (a rule in `kwinrulesrc`, which the previews copy): don't go by `decoration()` alone.
 - Never `pkill` a program for a preview: it runs as the user, whose own would go too. Close it through the preview's KWin.
 - Docks and tooltips' edges keep still. Popups next to each other keep `s_skinClear` apart unless `[Shape] merge` is set.
 

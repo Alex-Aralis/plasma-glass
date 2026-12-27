@@ -60,8 +60,9 @@ pick_wallpaper() {
 prepare() {
     rm -rf "$WORK/cfg" "$WORK/data" "$WORK/shots"
     mkdir -p "$WORK/cfg" "$WORK/data" "$WORK/shots"
-    # kglobalshortcutsrc: your keys, where global shortcuts are on (session.sh)
-    for f in kdeglobals krunnerrc kwinrc breezerc kcminputrc plasma-glassrc kglobalshortcutsrc; do
+    # kglobalshortcutsrc: your keys, where global shortcuts are on (session.sh); kwinrulesrc: your window rules (one may
+    # take every title bar off)
+    for f in kdeglobals krunnerrc kwinrc breezerc kcminputrc plasma-glassrc kglobalshortcutsrc kwinrulesrc; do
         [ -f "$HOME/.config/$f" ] && cp "$HOME/.config/$f" "$WORK/cfg/"
     done
     [ "${GLASSRC:-}" != default ] || rm -f "$WORK/cfg/plasma-glassrc"
