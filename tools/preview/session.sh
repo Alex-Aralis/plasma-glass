@@ -46,19 +46,20 @@ export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
 # ninja -C ~/.cache/plasma-glass/dev/kwin/build kwin_wayland)
 # shellcheck disable=SC2086
 env -u WAYLAND_DISPLAY KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 ${KWIN_ENV:-} \
-    "${KWIN_WAYLAND:-kwin_wayland}" --virtual --width "$WIDTH" --height "$HEIGHT" --scale "$SCALE" --output-count "${OUTPUTS:-1}" --socket "$SOCK" \
+    "${KWIN_WAYLAND:-kwin_wayland}" --virtual --width "$WIDTH" --height "$HEIGHT" --output-count "${OUTPUTS:-1}" --socket "$SOCK" \
     --no-lockscreen $shortcuts >"$WORK/kwin.log" 2>&1 &
 KWIN=$!
 for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/$SOCK" ] && break; sleep 0.1; done
 export WAYLAND_DISPLAY="$SOCK" QT_QPA_PLATFORM=wayland
 # REFRESH=240000 (mHz): the virtual output runs at that rate instead of 60 Hz, through a custom mode
+: >"$WORK/kscreen.log"
 if [ -n "${REFRESH:-}" ]; then
-    kscreen-doctor "output.Virtual-0.addCustomMode.$WIDTH.$HEIGHT.$REFRESH.full" >"$WORK/kscreen.log" 2>&1
+    kscreen-doctor "output.Virtual-0.addCustomMode.$WIDTH.$HEIGHT.$REFRESH.full" >>"$WORK/kscreen.log" 2>&1
     kscreen-doctor "output.Virtual-0.mode.${WIDTH}x${HEIGHT}@$((REFRESH / 1000))" >>"$WORK/kscreen.log" 2>&1
-    # (the custom mode comes up at scale 1)
-    [ "$SCALE" = 1 ] || kscreen-doctor "output.Virtual-0.scale.$SCALE" >>"$WORK/kscreen.log" 2>&1
-    kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'Output|Modes' | cut -c1-160 >>"$WORK/kscreen.log"
 fi
+# (KWin's own --scale makes the virtual screen that much bigger instead, still at scale 1)
+[ "$SCALE" = 1 ] || kscreen-doctor "output.Virtual-0.scale.$SCALE" >>"$WORK/kscreen.log" 2>&1
+kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'Output|Modes|Geometry|Scale' | cut -c1-160 >>"$WORK/kscreen.log"
 
 if [ "$MODE" != popup ] && [ "$MODE" != panel ]; then  # plasmashell draws its own wallpaper
     # WALLPAPER_PAN=px/s: it scrolls up and down behind KRunner (record.sh; screenshots crop to everything)

@@ -49,6 +49,11 @@ aesthetic?") and then: "go on all".
   the rainbow and jumped from violet to red at its end; they pass through purple now. What made it see things at first: edges
   moving fast, and edges passing over a star in the wallpaper. So it compares each tile with its neighbours two frames either
   way and clips each pixel's change. At twice the speed (`[Shape] speed=2`) it still reports the launcher's edges.
+  As a popup comes to rest its frost shifts by up to 13 of 255 near an edge (19 on a screen at scale 1.1, where the test reports
+  a tile or two): the blur's coarse levels are laid out from the area fetched, which is larger while it moves. Copying what's
+  behind the frame separately didn't help. It would take textures with whole texels of 16 px from the frame's corner, at rest too.
+- **Preview stills were never scaled** (`SCALE`, 1.1 by default): KWin's `--scale` makes a virtual screen that much bigger and
+  leaves it at scale 1. kscreen-doctor sets it now, as it already did for recordings.
 - **Opened again on its way out** (the same test, with the user's own settings): a popup opened while it's still going back into
   the panel is a new window, and for five frames there were two drops, one inside the other, the old one's liquid lost with it.
   The new window takes the old one's drop as it is and goes on from there (`takeOver()`): its clocks, skin and liquid; the old
