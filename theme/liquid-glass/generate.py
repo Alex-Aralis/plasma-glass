@@ -286,9 +286,9 @@ def scrollbar_svg():
 
 # ---------------------------------------------------------------------------- simple glass frames
 
-def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16, inset=(0, 0), color="Text"):
+def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16, inset=(0, 0), color="Text", square=False):
     """Nine stroke-free tiles of a rounded rectangle in the text colour (or another of the scheme's): optional fill and rim
-    opacity. It keeps `inset` px off the frame's edges, sideways and up and down."""
+    opacity. It keeps `inset` px off the frame's edges, sideways and up and down. square: with square corners."""
     paint = lambda op: f'class="ColorScheme-{color}" style="fill:currentColor;fill-opacity:{op}"'
     dx, dy = inset
     centres = {"topleft": (r, r, (0, r), (r, 0)), "topright": (0, r, (0, 0), (r, r)),
@@ -302,7 +302,14 @@ def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16, inset=(0,
         w = k if name in ("top", "center", "bottom") else r
         h = k if name in ("left", "center", "right") else r
         body = ""
-        if name in centres:
+        if name in centres and square:
+            if fill:
+                body += f'<rect width="{r}" height="{r}" {paint(fill)}/>'
+            if rim:  # an L along the two outer sides
+                rx, ry = 0 if "left" in name else r - rim_w, 0 if "top" in name else r - rim_w
+                body += (f'<rect y="{ry}" width="{r}" height="{rim_w}" {paint(rim)}/>'
+                         f'<rect x="{rx}" y="{rim_w if ry == 0 else 0}" width="{rim_w}" height="{r - rim_w}" {paint(rim)}/>')
+        elif name in centres:
             cx, cy, (sx, sy), (ex, ey) = centres[name]
             if fill:
                 body += f'<path d="M{cx},{cy} L{sx},{sy} A{r},{r} 0 0 1 {ex},{ey} Z" {paint(fill)}/>'
@@ -415,12 +422,13 @@ def viewitem_svg():
 # right panels' own, which fall back to these).
 PILL_R = 8
 PILL_GAP = 4             # from the glass's edge, as the pager's desktops keep off it
+PAGER_WINDOW_R = 3       # a window with round corners in the pager (to scale it would be a third of a pixel)
 PILL = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
 
 
-def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None):
+def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None, square=False):
     """A pill's frame, its padding (top, bottom, left, right) beside it."""
-    return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color)
+    return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color, square=square)
             + margins(prefix, x0 + 50, y0, *margin))
 
 
@@ -443,13 +451,14 @@ def tasks_svg():
 
 
 def pager_svg():
-    """widgets/pager: a desktop in the pager. Its insets, which Plasma has no use for here, are how round its corners are:
-    plasma-desktop-tweaks.patch rounds the windows in it to match."""
+    """widgets/pager: a desktop in the pager, square as the screen is. Its insets, which Plasma has no use for here, are how round
+    plasma-desktop-tweaks.patch draws the windows in it that have round corners."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
     for i, (prefix, state) in enumerate((("normal", "normal"), ("hover", "hover"), ("active", "active"))):
-        parts.append(pill(prefix, 0, i * 50, state, (1, 0), (2, 2, 2, 2), rim=prefix == "active"))
+        parts.append(pill(prefix, 0, i * 50, state, (1, 0), (2, 2, 2, 2), rim=prefix == "active", square=True))
         parts += [f'<rect id="{prefix}-hint-{side}-inset" x="{75 + 5 * j}" y="{i * 50}" width="{w}" height="{h}" fill="#0f0"/>'
-                  for j, (side, w, h) in enumerate((("top", 2, PILL_R), ("bottom", 2, PILL_R), ("left", PILL_R, 2), ("right", PILL_R, 2)))]
+                  for j, (side, w, h) in enumerate((("top", 2, PAGER_WINDOW_R), ("bottom", 2, PAGER_WINDOW_R),
+                                                         ("left", PAGER_WINDOW_R, 2), ("right", PAGER_WINDOW_R, 2)))]
     return standalone(parts, 110, 150)
 
 

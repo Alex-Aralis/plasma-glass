@@ -8,6 +8,20 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-27: the pager's shapes are those of what they stand for
+
+The user, about the pills: "virtual desktops should be indicated by shapes that match the window they represent ie rectangles,
+also the same is true for windows, if the window itself has rounded corners then it can be represented by a rounded icon".
+
+- Desktops have square corners. The taskbar's buttons stay pills: they stand for no shape.
+- KWin knows its own frames' radius (`Window::borderRadius`) but not that of apps which draw their own, and passes neither on to
+  the task model. So the pager goes by the window's state: square when it's maximized, full screen or has no frame, and in any
+  corner at an edge of its screen's free area (a tiled window is square there); round otherwise.
+- To scale, a window's corner would be a third of a pixel: 3 px, at most a quarter of its side.
+- The pager covers all screens unless set otherwise, and its geometry is global then: the free area
+  (`PlasmoidItem.availableScreenRect`, relative to its screen) is moved to match, and a window on another screen goes by that
+  screen's edges.
+
 ## 2026-12-26: a review, and all of it done
 
 The user asked for a look at the project ("any suggestions for improvements in either architecture, functionality or

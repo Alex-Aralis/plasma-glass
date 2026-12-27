@@ -80,15 +80,15 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/pager/qml/main.qml b/ap
                      opacity: desktop.state === usedPrefix ? 1 : 0
                  }
  
-+                // plasma-glass: in a style that says how round its desktops' corners are (the frame's inset hints), the windows
-+                // keep a little off the edge and are round and borderless too
-+                readonly property real corner: Math.max(0, desktopFrame.inset.top)
-+                readonly property real windowInset: corner > 0 ? 3 : 0
++                // plasma-glass: in a style that says how round a window with round corners is drawn (the frame's inset hints),
++                // the windows keep a little off the desktop's edge and have no border
++                readonly property real windowCorner: Math.max(0, desktopFrame.inset.top)
++                readonly property real windowInset: windowCorner > 0 ? 2 : 0
 +
                  PagerFrame {
                      id: desktopFrame
                      z: 2 // Above window outlines, but below label
-@@ -489,10 +494,13 @@
+@@ -489,10 +494,35 @@
  
                              z: 1 + stackingOrder
                              /* since we move clipRect with 1, move it back */
@@ -102,16 +102,38 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/pager/qml/main.qml b/ap
 +                            y: Math.round(geometry.y * heightScale + desktop.windowInset) - 1
 +                            width: Math.round(geometry.width * widthScale)
 +                            height: Math.round(geometry.height * heightScale)
-+                            radius: Math.max(0, Math.min(desktop.corner - desktop.windowInset, width / 3, height / 3))
++
++                            // plasma-glass: the shape the window has. The model doesn't say how round it is, but KWin and apps
++                            // that draw their own frame leave it square when it's maximized, full screen or has no frame, and
++                            // in the corners at an edge of its screen's free area
++                            readonly property rect area: {
++                                const free = root.availableScreenRect;
++                                if (Plasmoid.configuration.showOnlyCurrentScreen) {
++                                    return free;
++                                }
++                                const here = Plasmoid.containment.screenGeometry;
++                                const its = model.ScreenGeometry;
++                                return its.x === here.x && its.y === here.y ? Qt.rect(here.x + free.x, here.y + free.y, free.width, free.height) : its;
++                            }
++                            readonly property real corner: model.IsMaximized || model.IsFullScreen || model.HasNoBorder
++                                ? 0 : Math.min(desktop.windowCorner, width / 4, height / 4)
++                            readonly property bool atLeft: geometry.x <= area.x + 2
++                            readonly property bool atTop: geometry.y <= area.y + 2
++                            readonly property bool atRight: geometry.x + geometry.width >= area.x + area.width - 2
++                            readonly property bool atBottom: geometry.y + geometry.height >= area.y + area.height - 2
++                            topLeftRadius: atLeft || atTop ? 0 : corner
++                            topRightRadius: atRight || atTop ? 0 : corner
++                            bottomLeftRadius: atLeft || atBottom ? 0 : corner
++                            bottomRightRadius: atRight || atBottom ? 0 : corner
                              visible: Plasmoid.configuration.showWindowOutlines && !minimized
                              color: {
                                  if (desktop.isCurrent) {
-@@ -510,7 +518,7 @@
+@@ -510,7 +540,7 @@
                                  }
                              }
  
 -                            border.width: 1
-+                            border.width: desktop.corner > 0 ? 0 : 1
++                            border.width: desktop.windowCorner > 0 ? 0 : 1
                              border.color: isActive
                                  ? root.windowActiveBorderColor
                                  : root.windowInactiveBorderColor

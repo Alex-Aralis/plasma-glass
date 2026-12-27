@@ -124,8 +124,8 @@ Each has its story in HISTORY.md.
 
 **The panel and its applets**
 - Panel.qml tries the `docked` prefix first; docked glass has no rim, glow or shadow, and popups keep their gap.
-- The panel's open item asks for `open-item` in `widgets/tabbar`, and shows nothing at the panel's edge in other styles. The pager
-  rounds its windows by the frame's inset hints. Other styles must look as they do without the patches.
+- The panel's open item asks for `open-item` in `widgets/tabbar`, and shows nothing at the panel's edge in other styles. The pager's
+  desktops are square, and its windows as round as the frame's inset hints say, or square where the real ones are. Other styles must look as they do without the patches.
 - A binding follows only what it reads: `mapToItem` isn't followed, so add up the ancestors' places.
 
 **KRunner, milou, Qt Quick**
