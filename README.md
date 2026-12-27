@@ -35,7 +35,7 @@ notification cruft trimmed.
   a popup sliding up sloshes it as it stops, as dragging KRunner does. The panel's glass rounds off at its edges too, but not where
   it meets the screen's edge: docked, only its top edge bends what's behind. Popups come out of the panel
   (or the screen's side) like a drop splitting off, and go back into it; the volume and brightness popup
-  comes down from the screen's top edge into the middle, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
+  comes down from the screen's top edge into the upper third, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
   dark glass, that's dimmed. In the power-saver profile the glass moves less.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
@@ -283,7 +283,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `speed` | 1 | how fast popups split off (0.25-3; 2: twice as fast) |
 | | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
 | | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
-| | `osd` | center | where the volume and brightness popup shows: `center`: the middle of the screen, down from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
+| | `osd` | third | where the volume and brightness popup shows: `third`: a third of the way down the screen, from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
 | `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,

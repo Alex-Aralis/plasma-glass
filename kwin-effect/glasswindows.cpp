@@ -67,7 +67,7 @@ bool LiquidGlassEffect::bubbles(EffectWindow *w) const
 int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
 {
     if (w->isOnScreenDisplay()) {
-        return m_settings.osd == GlassSettings::Osd::Center || m_settings.osd == GlassSettings::Osd::Top ? 1 : 3;
+        return m_settings.osd == GlassSettings::Osd::Third || m_settings.osd == GlassSettings::Osd::Top ? 1 : 3;
     }
     const RectF screen = w->screen()->geometryF();
     const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
@@ -125,8 +125,8 @@ void LiquidGlassEffect::seatOsd(EffectWindow *w)
     const RectF screen = w->screen()->geometryF();
     const double middle = screen.center().x() - frame.width() / 2;
     QPointF to;
-    if (m_settings.osd == GlassSettings::Osd::Center) {
-        to = QPointF(middle, screen.center().y() - frame.height() / 2);
+    if (m_settings.osd == GlassSettings::Osd::Third) {
+        to = QPointF(middle, screen.top() + screen.height() / 3 - frame.height() / 2);
     } else if (m_settings.osd == GlassSettings::Osd::Top) {
         const std::optional<RectF> panel = panelAcross(w, true);
         to = QPointF(middle, (panel ? panel->bottom() : screen.top()) + s_osdGap);

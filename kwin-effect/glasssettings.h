@@ -137,12 +137,12 @@ public:
     Arrive arrive = Arrive::Split;
     // [Shape] osd: where the volume's (and brightness's, ...) popup shows
     enum class Osd {
-        Center, // in the middle of the screen, down from its top edge
+        Third, // a third of the way down the screen, from its top edge
         Top, // just below that edge, or a panel there
         Panel, // just over the bottom panel, and out of it
         Kde, // where KWin has it, two thirds down
     };
-    Osd osd = Osd::Center;
+    Osd osd = Osd::Third;
     LiquidGlassBubble::Tuning tuning; // [Shape] foot, letGo, speed: and the way they do
 
     // [Power] save: when to go easy on the battery ("profile": in the power-saver profile; "battery": on battery at all;

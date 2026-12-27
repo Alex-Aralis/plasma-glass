@@ -73,12 +73,13 @@ aesthetic?") and then: "go on all".
   The new window takes the old one's drop as it is and goes on from there (`takeOver()`): its clocks, skin and liquid; the old
   one isn't drawn any more (`gone`). Not notifications, which come and go beside each other.
 
-## 2026-12-27: the volume popup, in the middle
+## 2026-12-27: the volume popup, a third of the way down
 
 The user: "when the volume and brightness etc controls spawn in, move them to the center of the screen instead of the bottom,
 and/or maybe down from the down from the top of the screen". Both: it comes down from the top edge, as KRunner does, into the
-middle (`seatOsd()`, `[Shape] osd=center`); `top` leaves it just below that edge, `panel` is the day before's. It can be read
-after 0.15 s and is there after 0.5 s.
+middle (`seatOsd()`); `[Shape] osd=top` leaves it just below that edge, `panel` is the day before's. It can be read after 0.15 s
+and is there after 0.5 s. Then: "centered seems too blunt, maybe rule of thirds or something", so it's centred on the line a third
+of the way down now (`third`), about where KRunner is, and the middle is gone.
 
 ## 2026-12-27: KRunner flickered as it came in
 

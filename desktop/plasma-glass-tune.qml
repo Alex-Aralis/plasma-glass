@@ -321,10 +321,10 @@ Kirigami.ApplicationWindow {
             QQC2.ComboBox {
                 id: osd
                 Kirigami.FormData.label: "Volume and brightness:"
-                readonly property var keys: ["center", "top", "panel", "kde"]
-                model: ["Middle of the screen", "Top of the screen", "Above the panel", "Where KDE has it"]
+                readonly property var keys: ["third", "top", "panel", "kde"]
+                model: ["Upper third of the screen", "Top of the screen", "Above the panel", "Where KDE has it"]
                 Component.onCompleted: {
-                    const saved = String(store.value("Shape/osd", "center"));
+                    const saved = String(store.value("Shape/osd", "third"));
                     currentIndex = Math.max(0, keys.indexOf(saved === "false" ? "kde" : saved));
                 }
                 function set(index: int): void {
@@ -333,7 +333,7 @@ Kirigami.ApplicationWindow {
                 }
                 onActivated: index => set(index)
             }
-            Hint { text: "Where their popup shows. In the middle and at the top it comes down from the screen's top edge, above the panel it comes out of that; its liquid is thrown up or down the bar with each step. KDE has it two thirds down the screen, and there it swells up in place." }
+            Hint { text: "Where their popup shows. In the upper third and at the top it comes down from the screen's top edge, above the panel it comes out of that; its liquid is thrown up or down the bar with each step. KDE has it two thirds down the screen, and there it swells up in place." }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
