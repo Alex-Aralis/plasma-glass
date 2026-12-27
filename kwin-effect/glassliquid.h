@@ -97,6 +97,7 @@ struct LiquidGlassPool
     std::unique_ptr<GLTexture> underlayTexture;
     std::unique_ptr<GLFramebuffer> underlayFramebuffer;
     LiquidGlassClick click;
+    double nudge = 0; // logical px: it's thrown that way (right: > 0), as if the glass came home from there; then 0 again
 };
 
 /// Runs the liquids, on the GPU

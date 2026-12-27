@@ -24,6 +24,7 @@ uniform sampler2D wavesUnit; // the liquid's surface: its slope (x, y) and the r
 uniform vec3 ripple;         // while they run: what a wave's slope is multiplied by to lean the glass, and
                              // its height to clear it (0: no waves); how far its colours part where one
                              // leans the glass fully (device px)
+uniform vec2 dim;            // where it's brighter than dim.x it's dimmed, the more the brighter, by dim.y (0: not at all)
 uniform sampler2D noiseUnit; // a little noise over the frost, which hides its banding
 uniform vec2 noiseSize;      // its size (0: none)
 
@@ -99,7 +100,14 @@ void main(void)
         color = blurred(uv);
     }
 
-    fragColor = color * colorMatrix * opacity;
+    color *= colorMatrix;
+    if (dim.y > 0.0) {
+        // so the text on the glass reads over a white window too; what's darker than dim.x stays as it is
+        float light = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float past = max(light - dim.x, 0.0);
+        color.rgb *= (light - past + past / (1.0 + past / dim.y)) / max(light, 1e-3);
+    }
+    fragColor = color * opacity;
     if (noiseSize.x > 0.0) {
         fragColor.rgb += texture(noiseUnit, gl_FragCoord.xy / noiseSize).rrr * opacity;
     }

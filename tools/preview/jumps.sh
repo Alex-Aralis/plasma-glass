@@ -50,6 +50,8 @@ for scene in "$@"; do
             CLICKS="800 975" SECONDS_CAPTURED=3 sh "$HERE/panel.sh" "$OUTDIR/$scene.mp4" ;;
         *) echo "no scene $scene (see $0)" >&2; exit 2 ;;
     esac >"$OUTDIR/$scene.log" 2>&1 || { tail -5 "$OUTDIR/$scene.log" >&2; failed=1; continue; }
+    # (KWin draws on without a shader that doesn't compile: smooth, but not what this is to look at)
+    if grep -aE "Failed to load .*(shader|pass)" "$WORK/kwin.log" >&2; then failed=1; continue; fi
     [ -s "$OUTDIR/$scene.mkv" ] || { echo "nothing recorded, see $OUTDIR/$scene.log" >&2; failed=1; continue; }
     "$PYTHON" "$HERE/jumps.py" "$OUTDIR/$scene.mkv" "$STEPS" || failed=1
 done

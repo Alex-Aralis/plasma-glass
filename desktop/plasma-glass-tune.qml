@@ -114,6 +114,8 @@ Kirigami.ApplicationWindow {
         stir.set(0);
         followPointer.set(false);
         arrive.set(0);
+        osd.set(true);
+        save.set(0);
     }
 
     // one setting: a slider, its value, and a button back to its default
@@ -258,6 +260,16 @@ Kirigami.ApplicationWindow {
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Readability"
+            }
+            Tuner {
+                Kirigami.FormData.label: "Dim bright views:"
+                key: "Glass/dim"; fallback: 1; from: 0; to: 1; stepSize: 0.05; percent: true
+            }
+            Hint { text: "On the dark glasses, what's behind is dimmed where it's so bright (a white window) that the light text wouldn't read. At 0% it shows as it is. Darker views are never changed." }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
                 Kirigami.FormData.label: "Shape"
             }
             Tuner {
@@ -288,6 +300,55 @@ Kirigami.ApplicationWindow {
                 onActivated: index => set(index)
             }
             Hint { text: "Notifications, KRunner, the launcher and the tray's popups. Splitting off: a drop bulges out of the panel or the screen's side, stays joined to it by a neck and pinches off, like a cell dividing; closing, it goes back in. As a bubble: it swells up where the window is. Sliding: in from the screen's edge (and KRunner grows a little)." }
+            Tuner {
+                Kirigami.FormData.label: "Speed:"
+                enabled: arrive.currentIndex < 2
+                key: "Shape/speed"; fallback: 1; from: 0.4; to: 2; stepSize: 0.05; percent: true
+            }
+            Tuner {
+                Kirigami.FormData.label: "Lets go after:"
+                enabled: arrive.currentIndex === 0
+                key: "Shape/letGo"; fallback: 0.58; from: 0.4; to: 1.2; stepSize: 0.02; decimals: 2; unit: "s"
+            }
+            Hint { text: "When the neck between a popup and what it splits off has pinched off (at 100% speed)." }
+            Tuner {
+                Kirigami.FormData.label: "Foot:"
+                enabled: arrive.currentIndex === 0
+                key: "Shape/foot"; fallback: 1; from: 0; to: 2; stepSize: 0.05; percent: true
+            }
+            Hint { text: "How far the glass flares out where it stands on the panel or the screen's side, before it lets go." }
+
+            QQC2.Switch {
+                id: osd
+                Kirigami.FormData.label: "Volume and brightness:"
+                enabled: arrive.currentIndex === 0
+                text: "Their popup comes out of the panel"
+                Component.onCompleted: checked = String(store.value("Shape/osd", "true")) === "true"
+                function set(on: bool): void {
+                    checked = on;
+                    window.put("Shape/osd", on);
+                }
+                onToggled: set(checked)
+            }
+            Hint { text: "And stays just over it, its liquid thrown up or down the bar with each step. Off, it swells up where KDE has it, two thirds down the screen; over a full-screen window it always does." }
+
+            Kirigami.Separator {
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Battery"
+            }
+            QQC2.ComboBox {
+                id: save
+                Kirigami.FormData.label: "Go easy on it:"
+                readonly property var keys: ["profile", "battery", "always", "never"]
+                model: ["In Power Save mode", "Whenever on battery", "Always", "Never"]
+                Component.onCompleted: currentIndex = Math.max(0, keys.indexOf(String(store.value("Power/save", "profile"))))
+                function set(index: int): void {
+                    currentIndex = index;
+                    window.put("Power/save", keys[index]);
+                }
+                onActivated: index => set(index)
+            }
+            Hint { text: "The light keeps to its fixed side then, so moving the pointer doesn't redraw the glass, and the liquid comes to rest sooner." }
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true

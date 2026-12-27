@@ -41,15 +41,14 @@ static constexpr double s_bubbleSink = 0.27;
 static constexpr double s_bubbleDraw = 0.86;
 // Splitting off (LiquidGlassBubble::splits): how far the source draws the
 // neck out before it's let go, and how far with a way to go; how much of the neck to either side is round, not
-// level; from when to when its sides close in, from the drop's own to nothing (s); how fast the drop moves out,
-// grows away from the source and along it, and springs to its place once let go (1/s), and when it sets off on
-// each (s); all of it for this long (s); and how long it takes to go back (s). It lets go once it's full size, and
-// what's left of the neck's pull is gone this much later (s)
+// level; how long its sides take to close in, from the drop's own to nothing, when it lets go (Tuning::letGo; s), and
+// how long after that what's left of its pull is gone; how fast the drop moves out, grows away from the source and
+// along it, and springs to its place once let go (1/s); when it sets off on the first three (s), how long before it
+// lets go on the last, and how long after that it's there; and how long it takes to go back (s)
 static constexpr double s_splitReach = 36;
 static constexpr double s_splitReachFar = 56;
 static constexpr double s_splitSide = 32;
-static constexpr double s_splitPinch = 0.34;
-static constexpr double s_splitSnap = 0.58;
+static constexpr double s_splitPinch = 0.24;
 static constexpr double s_splitGone = 0.09;
 static constexpr double s_splitOut = 14;
 static constexpr double s_splitGrow = 15;
@@ -58,8 +57,8 @@ static constexpr double s_splitSettle = 17;
 static constexpr double s_splitOutAt = 0.03;
 static constexpr double s_splitGrowAt = 0.05;
 static constexpr double s_splitWidenAt = 0.02;
-static constexpr double s_splitSettleAt = 0.54;
-static constexpr double s_splitTime = 0.92;
+static constexpr double s_splitSettleAt = 0.04;
+static constexpr double s_splitHome = 0.34;
 // If the window grows meanwhile (KRunner, whose results unfold as they come in), its glass follows as fast as this
 // (1/s, critically damped), and stands on its source until it's all but as big (short of this share of it), or for
 // this much longer at most (s)
@@ -138,23 +137,37 @@ static double springOpen(double t, double omega, double whole)
     return std::clamp(at(std::clamp(t, 0.0, whole)) / at(whole), 0.0, 1.0);
 }
 
-// s of an animation, at the speed set for all of them
-static double paced(double s)
+double LiquidGlassBubble::pace() const
 {
-    return s * effects->animationTimeFactor();
+    return std::max(effects->animationTimeFactor(), 0.01) / tuning.speed;
+}
+
+double LiquidGlassBubble::pinches() const
+{
+    return tuning.letGo - s_splitPinch;
+}
+
+double LiquidGlassBubble::settles() const
+{
+    return tuning.letGo - s_splitSettleAt;
+}
+
+double LiquidGlassBubble::whole() const
+{
+    return tuning.letGo + s_splitHome;
 }
 
 double LiquidGlassBubble::clock(double t, double held, double turned) const
 {
-    const double since = std::max(t - this->since, 0.0) / std::max(effects->animationTimeFactor(), 0.01);
+    const double since = std::max(t - this->since, 0.0) / pace();
     switch (way) {
     case Rising:
-        return std::clamp(since - held, 0.0, s_splitTime);
+        return std::clamp(since - held, 0.0, whole());
     case Sinking:
         // the way it came, but it sets off at once
         return turned * std::pow(1 - std::min(since / s_splitBack, 1.0), 1.5);
     default:
-        return s_splitTime;
+        return whole();
     }
 }
 
@@ -191,8 +204,8 @@ void LiquidGlassBubble::follow(const RectF &frame, double t)
         const double across = std::max(std::abs(lag[0].x), std::abs(lag[2].x)) / std::max(frame.width(), 1.0);
         const double down = std::max(std::abs(lag[1].x), std::abs(lag[3].x)) / std::max(frame.height(), 1.0);
         // (once its neck closes in there's no going back)
-        if (std::max(across, down) > s_splitShort && before <= s_splitPinch && on(t) > s_splitPinch) {
-            held = std::min(growing(t) - s_splitPinch, s_splitHold);
+        if (std::max(across, down) > s_splitShort && before <= pinches() && on(t) > pinches()) {
+            held = std::min(growing(t) - pinches(), s_splitHold);
         }
     }
 }
@@ -212,12 +225,11 @@ RectF LiquidGlassBubble::home(const RectF &frame, double t) const
 
 QSizeF LiquidGlassBubble::open(double t) const
 {
-    const double pace = std::max(effects->animationTimeFactor(), 0.01);
-    const double on = (t - since) / pace;
+    const double on = (t - since) / pace();
     if (splits && way != Still) {
         const double on = growing(t);
-        const double away = springOpen(on - s_splitGrowAt, s_splitGrow, s_splitTime - s_splitGrowAt);
-        const double along = springOpen(on - s_splitWidenAt, s_splitWiden, s_splitTime - s_splitWidenAt);
+        const double away = springOpen(on - s_splitGrowAt, s_splitGrow, whole() - s_splitGrowAt);
+        const double along = springOpen(on - s_splitWidenAt, s_splitWiden, whole() - s_splitWidenAt);
         return side % 2 ? QSizeF(along, away) : QSizeF(away, along);
     }
     switch (way) {
@@ -256,9 +268,9 @@ RectF LiquidGlassBubble::box(const RectF &window, double t) const
         // out of the source: from hidden in it, as far as it's drawn out, and from there to its place (it
         // stays close to it while it stands on it, or its foot couldn't hold it, and is drawn out as the neck closes)
         const double from = -2 * drop - 4, out = drawnOut(), stand = std::min({out, 0.3 * depth, (stacked ? 0.2 : 0.25) * std::min(stacked ? s_splitStackedPull : s_splitPull, s_splitPullOf * width)});
-        const double drawn = between(from, stand, springOpen(growing(t) - s_splitOutAt, s_splitOut, s_splitTime - s_splitOutAt))
-            + (out - stand) * springOpen(on - s_splitPinch, s_splitOut, s_splitTime - s_splitPinch);
-        const double near = between(drawn, gap, springOpen(on - s_splitSettleAt, s_splitSettle, s_splitTime - s_splitSettleAt));
+        const double drawn = between(from, stand, springOpen(growing(t) - s_splitOutAt, s_splitOut, whole() - s_splitOutAt))
+            + (out - stand) * springOpen(on - pinches(), s_splitOut, whole() - pinches());
+        const double near = between(drawn, gap, springOpen(on - settles(), s_splitSettle, whole() - settles()));
         const double far = near + between(2 * drop, depth, upright ? open.height() : open.width());
         // and along it
         const double x = std::clamp((upright ? at.x() : at.y()) * width, span[0], span[1]), wide = upright ? open.width() : open.height();
@@ -276,7 +288,7 @@ RectF LiquidGlassBubble::box(const RectF &window, double t) const
     }
     // the drop, whole inside the frame, which itself swells first and shrinks last
     const double on = t - since;
-    const double size = way == Rising ? 0.35 + 0.65 * smoothStep(0, paced(1.6 * s_bubbleWait), on) : 1 - 0.6 * smoothStep(paced(0.7 * s_bubbleSink), paced(s_bubbleSink), on);
+    const double size = way == Rising ? 0.35 + 0.65 * smoothStep(0, pace() * 1.6 * s_bubbleWait, on) : 1 - 0.6 * smoothStep(pace() * 0.7 * s_bubbleSink, pace() * s_bubbleSink, on);
     const double radius = size * std::min({s_bubbleDrop, frame.width() / 2, frame.height() / 2});
     const double x = std::clamp(frame.x() + at.x() * frame.width(), frame.left() + radius, frame.right() - radius);
     const double y = std::clamp(frame.y() + at.y() * frame.height() + s_bubbleRise, frame.top() + radius, frame.bottom() - radius);
@@ -286,7 +298,7 @@ RectF LiquidGlassBubble::box(const RectF &window, double t) const
 
 double LiquidGlassBubble::closed(double t) const
 {
-    return smoothStep(s_splitPinch, s_splitSnap, on(t));
+    return smoothStep(pinches(), tuning.letGo, on(t));
 }
 
 double LiquidGlassBubble::settled(double t) const
@@ -296,7 +308,7 @@ double LiquidGlassBubble::settled(double t) const
     }
     if (splits) {
         // (from when nothing's left of its neck)
-        return smoothStep(s_splitSnap + s_splitGone, s_splitTime, on(t));
+        return smoothStep(tuning.letGo + s_splitGone, whole(), on(t));
     }
     const QSizeF open = this->open(t);
     return smoothStep(0.96, 1, std::min(open.width(), open.height()));
@@ -315,7 +327,7 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &window, double t, double pu
     const double in = std::min(40.0, (high - low) / 2);
     const double to = std::clamp(from, low + in, high - in), closed = this->closed(t);
     // (it flares out where it stands on the source, the less the smaller the drop is)
-    const double flare = std::min(stacked ? s_splitStackedFoot : s_splitFoot, s_splitFootOf * (high - low));
+    const double flare = tuning.foot * std::min(stacked ? s_splitStackedFoot : s_splitFoot, s_splitFootOf * (high - low));
     const double pull = std::min(stacked ? s_splitStackedPull : s_splitPull, s_splitPullOf * (high - low));
     const double left = low - flare + (to - low + flare) * closed, right = high + flare + (to - high - flare) * closed;
     // Halfway along they meet where they pull together from twice as far apart as they are. That's the same all
@@ -328,7 +340,7 @@ LiquidGlassNeck LiquidGlassBubble::neck(const RectF &window, double t, double pu
     // (while it stands, no more than its foot is to have, nor than a thin drop's sides have room for)
     const double most = std::min(pull, between + 0.9 * (upright ? drop.height() : drop.width())) + 300 * closed;
     const double strength = std::min(most, std::max(2 * between * std::exp(half * half / (fall * fall)) + 26 * smoothStep(0, 14, half), pull * (1 - closed)))
-        * smoothStep(0, 0.05, on) * (1 - smoothStep(s_splitSnap, s_splitSnap + s_splitGone, on));
+        * smoothStep(0, 0.05, on) * (1 - smoothStep(tuning.letGo, tuning.letGo + s_splitGone, on));
     return LiquidGlassNeck{strength, (left + right) / 2, level, fall, !upright};
 }
 
@@ -337,7 +349,7 @@ RectF LiquidGlassBubble::reach(const RectF &window) const
     const RectF frame = window.adjusted(std::min(lag[0].x, 0.0), std::min(lag[1].x, 0.0), std::max(lag[2].x, 0.0), std::max(lag[3].x, 0.0));
     // past the frame as far as its skin does, and on to the source (round whose corners, if it's a panel)
     // (and as far past it as it's drawn out further than its place is)
-    const double foot = s_splitFoot, out = s_shapeMargin + std::max(drawnOut() - gap, 0.0), in = gap + (source ? drop : 0);
+    const double foot = std::max(tuning.foot, 1.0) * s_splitFoot, out = s_shapeMargin + std::max(drawnOut() - gap, 0.0), in = gap + (source ? drop : 0);
     switch (side) {
     case 0:
         return frame.adjusted(-in, -foot, out, foot);
@@ -367,9 +379,9 @@ double LiquidGlassBubble::opacity(double t) const
     const double on = t - since;
     switch (way) {
     case Rising:
-        return smoothStep(0, paced(s_bubbleWait), on);
+        return smoothStep(0, pace() * s_bubbleWait, on);
     case Sinking:
-        return 1 - smoothStep(paced(0.78 * s_bubbleSink), paced(s_bubbleSink), on);
+        return 1 - smoothStep(pace() * 0.78 * s_bubbleSink, pace() * s_bubbleSink, on);
     default:
         return 1;
     }
@@ -377,7 +389,7 @@ double LiquidGlassBubble::opacity(double t) const
 
 bool LiquidGlassBubble::over(double t) const
 {
-    return t - since >= paced(splits ? (way == Sinking ? s_splitBack : s_splitTime + held) : (way == Sinking ? s_bubbleSink : s_bubbleTime));
+    return t - since >= pace() * (splits ? (way == Sinking ? s_splitBack : whole() + held) : (way == Sinking ? s_bubbleSink : s_bubbleTime));
 }
 
 // Where the window is drawn at t, from where it is, going by the last frames

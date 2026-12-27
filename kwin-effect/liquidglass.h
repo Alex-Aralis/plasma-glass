@@ -18,6 +18,7 @@
 #include "scene/item.h"
 
 #include <QDBusContext>
+#include <QHash>
 #include <QList>
 
 #include <optional>
@@ -52,7 +53,7 @@ struct BlurEffectData
 
     std::unique_ptr<BackgroundEffectItem> blurItem;
 
-    /// plasma-glass: its liquid; its edges; and the window as it draws itself, for the effect to bend to them
+    /// plasma-glass: its liquid; its edges; and the window as it draws itself, for the effect to put on its glass
     /// (shaders/window.frag)
     LiquidGlassPool pool;
     LiquidGlassSkin skin;
@@ -74,10 +75,12 @@ struct LiquidGlassPlan
 {
     BlurEffectData *data;
     const GlassSettings::FrostedGlass *frosted; // it has its waves beneath the frost
+    const GlassSettings::Frame *style; // what its frame is drawn with, if that's the style's
     RectF frame; // the window's own, logical px
     RectF glass; // and the glass: that, but while it's a bubble only part of it, or outside it
     QPointF middle; // the spot of the window that goes in the glass's middle
     BorderRadius corners; // the frame's
+    bool docked = false; // it's a panel against the screen's edge
     Rect area; // the background it's drawn on, logical px
     Rect background; // and device px
     // How much of what's past the frame goes into its frost. At rest there's none of that, only the frame's edge going
@@ -88,10 +91,11 @@ struct LiquidGlassPlan
     LiquidGlassOutline outline;
     float opacity;
     QVector2D waves; // what the liquid's slope and height are multiplied by (0: still)
-    bool shaped; // the window has to be bent to the outline
+    bool shaped; // the effect draws the window's glass itself (drawShaped()), in a shape of its own
     QVector4D frameBox; // the window's own frame, as the outline's box, and its corners
     QVector4D frameCorners;
     bool rim;
+    GLTexture *blurred = nullptr; // what's behind it, frosted, at half size, once that's drawn
 };
 
 class LiquidGlassEffect : public KWin::Effect, public InputEventSpy, protected QDBusContext
@@ -138,6 +142,7 @@ public Q_SLOTS:
     void slotPropertyNotify(KWin::EffectWindow *w, long atom);
 #endif
     void setupDecorationConnections(EffectWindow *w);
+    void slotLevelShown(const QString &icon, int level, int most);
 
     // plasma-glass, on D-Bus as org.kde.KWin.LiquidGlass at /org/kde/KWin/LiquidGlass: the caller's Liquid
     // Glass windows get the liquid, which sloshes as they move; while busy, a stretch of the rim (side 0
@@ -170,6 +175,9 @@ private:
     void riseAsBubble(EffectWindow *w, BlurEffectData &data);
     int sideOf(EffectWindow *w, const RectF &frame) const;
     void findSource(EffectWindow *w, const RectF &frame, LiquidGlassBubble &bubble) const;
+    bool splitsOff(const EffectWindow *w) const;
+    std::optional<RectF> panelBelow(const EffectWindow *w) const;
+    void seatOnPanel(EffectWindow *w);
     LiquidGlassNeck neckOf(const EffectWindow *w, const BlurEffectData &data) const;
     // glassdraw.cpp
     void drawBevel(const RenderViewport &viewport, LiquidGlassPlan &plan, GLTexture *blurred, GLTexture *sharp, float offset, const QVector2D &waves, int vertexCount, GLVertexBuffer *vbo);
@@ -205,7 +213,7 @@ private:
     GlassSettings m_settings;
     GlassLiquid m_liquid{m_settings};
     GlassPass m_bevelPass; // the blur seen through the glass's bevel (shaders/onscreen_bevel.frag)
-    GlassPass m_windowPass; // the window itself, bent to the glass's outline (shaders/window.frag)
+    GlassPass m_windowPass; // the glass, and what the window has on it (shaders/window.frag)
     GlassPass m_rimPass; // the light on its rim, over the window (shaders/rim.frag)
     Region m_painted; // what of the screen is being painted, device px
     std::unordered_map<EffectWindow *, double> m_added; // s: when the windows not drawn yet came
@@ -216,6 +224,7 @@ private:
     EffectWindow *m_clickWindow = nullptr; // the window a held click presses on
     double m_lastMotion = -1; // s: the pointer's last move
     std::unordered_map<pid_t, LiquidGlassClient> m_liquidGlassClients;
+    QHash<QString, int> m_levels; // what the volume's popup has last shown, by what it's of
     double m_frameTime = 0; // s, monotonic: when the frame being painted is due on screen
 
     struct

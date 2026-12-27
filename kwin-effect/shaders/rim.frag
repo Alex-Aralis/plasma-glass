@@ -8,9 +8,11 @@
 // the glass (or the pointer): brightest where the rim is nearest to it and turned to it, fainter along the
 // edges leading away, and showing again, weaker, on the far side, where it leaves the glass. Right beside
 // the light the rim is lit whichever way it faces. The liquid's waves lean the rim where they reach it, so
-// they glint along it.
+// they glint along it. It takes on some of the colour of what's behind the glass there, as light that has been
+// through it would. Where that's bright a white rim wouldn't show, so there's a faint dark line inside it.
 
 uniform sampler2D wavesUnit; // the liquid's surface: its slope (x, y) and the ripples' height (surface.frag)
+uniform sampler2D frostUnit; // what's behind the glass, frosted
 uniform vec2 size;         // the background's size, device px
 uniform float opacity;
 uniform vec4 rim;          // the line's width, the band's depth (device px); how bright each is, at most
@@ -20,6 +22,9 @@ uniform vec4 fall;         // px past that over which it fades to half; how much
                            // how sharply it falls off as the rim turns away; how near the light lights all
 uniform vec3 waves;        // what a wave's slope is multiplied by to lean the rim, its height to brighten it
                            // (0: no waves); how far in from the rim they're read
+
+uniform vec3 behind;       // how much of the colour behind it the light takes on (0: it's white), how far in from the
+                           // rim that's read; and how dark the line inside the rim is where it's bright there
 
 in vec2 vertex; // device px from the background's top left
 
@@ -45,6 +50,12 @@ void main(void)
 
     // which way the edge faces
     vec2 facing = g / max(length(g), 1e-4);
+
+    vec3 back = vec3(0.0);
+    if (behind.x > 0.0 || behind.z > 0.0) {
+        vec2 at = vertex - facing * max(behind.y - d, 0.0);
+        back = texture(frostUnit, vec2(at.x / size.x, 1.0 - at.y / size.y)).rgb;
+    }
 
     float glint = 0.0;
     if (waves.x > 0.0) {
@@ -76,7 +87,13 @@ void main(void)
 
     float line = 1.0 - smoothstep(rim.x * 0.5, rim.x * 1.5, d);
     float band = exp(-d / rim.y);
-    float alpha = clamp(line * rim.z * lit + band * rim.w * lit, 0.0, 0.95) * cover * opacity;
+    float alpha = clamp(line * rim.z * lit + band * rim.w * lit, 0.0, 0.95);
+    // (there's no telling a colour in the dark)
+    float most = max(max(back.r, back.g), back.b);
+    vec3 colour = mix(vec3(1.0), back / max(most, 1e-3), behind.x * smoothstep(0.02, 0.25, most));
+    // the dark line: beside the bright one, fading inwards
+    float dark = behind.z * smoothstep(0.5, 0.95, dot(back, vec3(0.2126, 0.7152, 0.0722)))
+        * smoothstep(rim.x * 0.5, rim.x * 1.5, d) * exp(-max(d - rim.x * 1.5, 0.0) / rim.x);
 
-    fragColor = nitsToDestinationEncoding(sourceEncodingToNitsInDestinationColorspace(vec4(alpha)));
+    fragColor = nitsToDestinationEncoding(sourceEncodingToNitsInDestinationColorspace(vec4(colour * alpha, alpha + dark * (1.0 - alpha)) * cover * opacity));
 }

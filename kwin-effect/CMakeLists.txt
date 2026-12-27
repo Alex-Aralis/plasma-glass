@@ -38,6 +38,7 @@ set(effect_sources
     glassliquid.cpp
     glassmotion.cpp
     glassoutline.cpp
+    glasspower.cpp
     glasssettings.cpp
     glasswindows.cpp
     liquidglass.cpp

@@ -27,8 +27,17 @@ static constexpr double s_lightNear = 80;
 static constexpr double s_rimBand = 7;
 static constexpr double s_rimLine = 0.9;
 static constexpr double s_rimGlow = 0.2;
+// how much of the colour behind the glass the light takes on (0: it's white), and how far in from the rim that is
+// (logical px)
+static constexpr double s_rimTinge = 0.5;
+static constexpr double s_rimBehind = 6;
+// what's behind the glass is dimmed from this share of the brightest it may be there (GlassSettings::brightest)
+static constexpr double s_dimFrom = 0.78;
 // how deep the style's hairline goes in from its frame's edge (logical px): that much follows the outline
 static constexpr double s_hairline = 2.5;
+// how much of a popup's content still shows at its very top and bottom, where it fades (0..1; the style's headers and
+// footers reach there, with a tint no stronger than this)
+static constexpr double s_edgeContent = 0.12;
 
 // The parts of deviceRect (device px on the screen) in deviceRegion, but for `hole`, uploaded for drawing as px
 // from `origin`: how many vertices they are
@@ -77,6 +86,7 @@ void LiquidGlassEffect::drawBevel(const RenderViewport &viewport, LiquidGlassPla
     QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
     projectionMatrix.translate(plan.background.x(), plan.background.y());
 
+    plan.blurred = blurred;
     ShaderManager::instance()->pushShader(m_bevelPass.shader());
     m_bevelPass.set("modelViewProjectionMatrix", projectionMatrix);
     m_bevelPass.set("colorMatrix", m_colorMatrix);
@@ -89,6 +99,13 @@ void LiquidGlassEffect::drawBevel(const RenderViewport &viewport, LiquidGlassPla
     m_bevelPass.set("sharpUnit", 1);
     m_bevelPass.set("wavesUnit", 2);
     m_bevelPass.set("ripple", QVector3D(waves.x(), waves.y(), waves.x() > 0 ? dispersion * scale : 0));
+    QVector2D dim;
+    if (const double most = 1 - (1 - m_settings.brightest) * m_settings.dim; plan.style && most < 0.999) {
+        // white comes out as that: over / (1 + over / y) is `room` where over is all there is past x
+        const double from = s_dimFrom * most, room = most - from, over = 1 - from;
+        dim = QVector2D(from, room * over / (over - room));
+    }
+    m_bevelPass.set("dim", dim);
     // the noise goes with the glass's outline, so it's in here
     GLTexture *noise = ensureNoiseTexture();
     m_bevelPass.set("noiseUnit", 3);
@@ -116,7 +133,8 @@ void LiquidGlassEffect::drawBevel(const RenderViewport &viewport, LiquidGlassPla
     ShaderManager::instance()->popShader();
 }
 
-// The window, drawn into a texture and from there bent to its glass's outline; false: it couldn't be
+// The window, drawn into a texture, and from there onto glass in its own outline (shaders/window.frag); false: it
+// couldn't be
 bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &drawn)
 {
     const double scale = viewport.scale();
@@ -190,6 +208,12 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
     m_windowPass.set("windowMatrix", info.windowTexture->matrix(NormalizedCoordinates));
     m_windowPass.set("area", QVector4D(corner.x(), corner.y(), size.width(), size.height()));
     m_windowPass.set("hairline", float(s_hairline * scale));
+    // (a docked panel has no line and no glow, only what splits off it does; a list may scroll out of a popup, not
+    // out of a panel)
+    const GlassSettings::Frame &style = *drawn.style;
+    m_windowPass.set("lines", QVector4D(drawn.docked ? 0 : style.hairline, scale, drawn.docked ? 0 : style.glow, style.glowDepth * scale));
+    m_windowPass.set("shade", QVector2D(w->expandedGeometry() == w->frameGeometry() ? 0 : style.shadow, style.shadowSize * scale));
+    m_windowPass.set("keep", float(w->isDock() ? 1 : s_edgeContent));
     m_windowPass.set("opacity", float(data.opacity()));
     m_windowPass.set("brightness", float(data.brightness()));
     shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
@@ -267,7 +291,14 @@ void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderVi
     const double inset = std::min(2 * m_settings.liquid.shore + 6, 0.35 * std::min(glass.width(), glass.height()));
     m_rimPass.set("waves", waves ? QVector3D(drawn.waves.x(), drawn.waves.y(), inset * scale) : QVector3D());
     m_rimPass.set("wavesUnit", 0);
+    m_rimPass.set("frostUnit", 1);
+    m_rimPass.set("behind", drawn.blurred ? QVector3D(s_rimTinge, s_rimBehind * scale, m_settings.innerLine) : QVector3D());
     shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    if (drawn.blurred) {
+        glActiveTexture(GL_TEXTURE1);
+        drawn.blurred->bind();
+        glActiveTexture(GL_TEXTURE0);
+    }
     if (waves) {
         drawn.data->pool.wavesTexture->bind();
     }
@@ -277,6 +308,11 @@ void LiquidGlassEffect::drawRim(const RenderTarget &renderTarget, const RenderVi
     vbo->draw(GL_TRIANGLES, 0, *vertexCount);
     vbo->unbindArrays();
     glDisable(GL_BLEND);
+    if (drawn.blurred) {
+        glActiveTexture(GL_TEXTURE1);
+        drawn.blurred->unbind();
+        glActiveTexture(GL_TEXTURE0);
+    }
     if (waves) {
         drawn.data->pool.wavesTexture->unbind();
     }

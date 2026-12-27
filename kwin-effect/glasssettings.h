@@ -8,6 +8,10 @@
 // ~/.config/plasma-glassrc, which plasma-glass-tune writes as you move its sliders. Both are followed live.
 #pragma once
 
+#include "glassmotion.h"
+#include "glasspower.h"
+#include "scene/borderradius.h"
+
 #include <QObject>
 #include <QString>
 #include <QVector4D>
@@ -43,6 +47,25 @@ public:
         bool operator==(const FrostedGlass &) const = default;
     };
     const FrostedGlass *frosted = nullptr; // the one in use, if it's one of those
+    // what the style draws its frames with (its liquidglassrc, by generate.py): the effect draws its glass the same way,
+    // along the outline it gives it (shaders/window.frag). Logical px, and shares of 1
+    struct Frame
+    {
+        double radius; // its corners
+        double hairline; // how bright the line along its edge is
+        double glow; // and what's inside that, fading over
+        double glowDepth;
+        double shadow; // how dark it is around it, fading over
+        double shadowSize;
+        bool operator==(const Frame &) const = default;
+    };
+    Frame popup;
+    Frame panel;
+    /// the style's, for corners read off a window's blur region that are its own; nullptr: they're another's (a tooltip's)
+    const Frame *frameWith(const BorderRadius &corners, bool isPanel) const;
+    double brightest = 1; // what's behind the glass is dimmed to this at most, for the text on it (1: not at all)
+    double dim = 1; // [Glass] dim: how much of that is done (0: none)
+    double innerLine = 0; // how dark the line inside the rim is where that's bright
     QVector4D bevel; // logical px: width, refraction, dispersion; sharpness at the edge
     int frost; // its blur strength, at most (as BlurStrength)
 
@@ -105,6 +128,13 @@ public:
         Slide, // as KWin has it
     };
     Arrive arrive = Arrive::Split;
+    bool osd = true; // [Shape] osd: the volume's popup splits off the panel too, and stays by it
+    LiquidGlassBubble::Tuning tuning; // [Shape] foot, letGo, speed: and the way they do
+
+    // [Power] save: when to go easy on the battery ("profile": in the power-saver profile; "battery": on battery at all;
+    // "always"; "never"). The light keeps to its fixed side then, so moving the pointer draws nothing, and the liquid
+    // comes to rest sooner
+    bool saving = false;
 
 Q_SIGNALS:
     /// what's on screen is to be drawn again
@@ -114,7 +144,9 @@ private:
     void readStyle();
     void readGlass();
     QString m_plasmarc; // the Plasma style is set in there
+    QString m_stylerc; // and that one's own numbers
     QString m_glassrc;
+    GlassPower m_power;
     FrostedGlass m_light;
     FrostedGlass m_darkFrost;
 };

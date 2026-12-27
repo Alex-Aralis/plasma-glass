@@ -14,6 +14,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cmath>
 
 namespace KWin
 {
@@ -48,9 +49,21 @@ static const QVector4D s_liquidGlassBevel(24, 9, 2, 1);
 // same frost: a blur strength (BlurStrength's 1..15) it never goes above. [Glass] frost; KWIN_LIQUID_GLASS_FROST
 static constexpr int s_liquidGlassFrost = 2;
 
+// Saving power: how long the ripples and the sloshing take to fall by e at most (s), and how much of a ripple the rim
+// sends back at most; there's no breeze
+static constexpr double s_savingDamping = 4;
+static constexpr double s_savingReflection = 0.1;
+static constexpr double s_savingSlosh = 0.5;
+
+// What the styles' frames are drawn with, if the one in use doesn't say (it's older)
+static constexpr GlassSettings::Frame s_popupFrame{26, 0.14, 0.04, 14, 0.24, 40};
+static constexpr GlassSettings::Frame s_panelFrame{16, 0.14, 0.04, 8, 0.24, 24};
+
 GlassSettings::GlassSettings()
     : bevel(s_liquidGlassBevel)
     , frost(s_liquidGlassFrost)
+    , popup(s_popupFrame)
+    , panel(s_panelFrame)
     , m_light{s_lightBevel, s_lightFrost, s_lightUnderlay}
     , m_darkFrost{s_darkFrostBevel, s_darkFrostFrost, s_darkFrostUnderlay}
 {
@@ -68,7 +81,7 @@ GlassSettings::GlassSettings()
     KDirWatch::self()->addFile(m_plasmarc);
     KDirWatch::self()->addFile(m_glassrc);
     const auto configChanged = [this](const QString &path) {
-        if (path == m_plasmarc) {
+        if (path == m_plasmarc || path == m_stylerc) {
             readStyle();
         } else if (path == m_glassrc) {
             readGlass();
@@ -77,6 +90,7 @@ GlassSettings::GlassSettings()
     connect(KDirWatch::self(), &KDirWatch::dirty, this, configChanged);
     connect(KDirWatch::self(), &KDirWatch::created, this, configChanged);
     connect(KDirWatch::self(), &KDirWatch::deleted, this, configChanged);
+    connect(&m_power, &GlassPower::changed, this, &GlassSettings::readGlass);
     readStyle();
     readGlass();
 }
@@ -85,6 +99,19 @@ GlassSettings::~GlassSettings()
 {
     KDirWatch::self()->removeFile(m_plasmarc);
     KDirWatch::self()->removeFile(m_glassrc);
+    if (!m_stylerc.isEmpty()) {
+        KDirWatch::self()->removeFile(m_stylerc);
+    }
+}
+
+const GlassSettings::Frame *GlassSettings::frameWith(const BorderRadius &corners, bool isPanel) const
+{
+    if (isPanel) {
+        return &panel;
+    }
+    // (they come within a px or two of what they are)
+    const double most = std::max({corners.topLeft(), corners.topRight(), corners.bottomRight(), corners.bottomLeft()});
+    return std::abs(most - popup.radius) < 3 ? &popup : nullptr;
 }
 
 void GlassSettings::readStyle()
@@ -94,9 +121,39 @@ void GlassSettings::readStyle()
     const QString style = plasmarc->group(QStringLiteral("Theme")).readEntry("name", QString());
     const bool isDark = style == s_liquidGlassTheme;
     const FrostedGlass *isFrosted = style == s_liquidGlassLightTheme ? &m_light : style == s_liquidGlassDarkFrostTheme ? &m_darkFrost : nullptr;
-    if (isDark != dark || isFrosted != frosted) {
+    const QString stylerc = isDark || isFrosted ? QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/desktoptheme/%1/liquidglassrc").arg(style)) : QString();
+    if (stylerc != m_stylerc) {
+        if (!m_stylerc.isEmpty()) {
+            KDirWatch::self()->removeFile(m_stylerc);
+        }
+        if (!stylerc.isEmpty()) {
+            KDirWatch::self()->addFile(stylerc);
+        }
+        m_stylerc = stylerc;
+    }
+    const KConfig config(stylerc.isEmpty() ? QStringLiteral("/dev/null") : stylerc, KConfig::SimpleConfig);
+    const auto frame = [&config](const char *name, const Frame &fallback) {
+        const KConfigGroup group = config.group(QLatin1String(name));
+        return Frame{
+            .radius = std::clamp(group.readEntry("radius", fallback.radius), 1.0, 48.0),
+            .hairline = std::clamp(group.readEntry("hairline", fallback.hairline), 0.0, 1.0),
+            .glow = std::clamp(group.readEntry("glow", fallback.glow), 0.0, 0.9),
+            .glowDepth = std::clamp(group.readEntry("glowDepth", fallback.glowDepth), 1.0, 100.0),
+            .shadow = std::clamp(group.readEntry("shadow", fallback.shadow), 0.0, 1.0),
+            .shadowSize = std::clamp(group.readEntry("shadowSize", fallback.shadowSize), 1.0, 200.0),
+        };
+    };
+    const Frame popupNow = frame("Popup", s_popupFrame), panelNow = frame("Panel", s_panelFrame);
+    const KConfigGroup glass = config.group(QStringLiteral("Glass"));
+    const double brightestNow = std::clamp(glass.readEntry("brightest", 1.0), 0.2, 1.0);
+    const double innerLineNow = std::clamp(glass.readEntry("innerLine", 0.0), 0.0, 1.0);
+    if (isDark != dark || isFrosted != frosted || popupNow != popup || panelNow != panel || brightestNow != brightest || innerLineNow != innerLine) {
         dark = isDark;
         frosted = isFrosted;
+        popup = popupNow;
+        panel = panelNow;
+        brightest = brightestNow;
+        innerLine = innerLineNow;
         Q_EMIT changed();
     }
 }
@@ -115,6 +172,7 @@ void GlassSettings::readGlass()
     if (const int envFrost = qEnvironmentVariableIntValue("KWIN_LIQUID_GLASS_FROST"); envFrost > 0) {
         frostNow = envFrost;
     }
+    const double dimNow = std::clamp(glass.readEntry("dim", 1.0), 0.0, 1.0);
     // a bevel at least 1 px wide (the shader divides by it), sharpness a share
     bevelNow = QVector4D(std::max(bevelNow.x(), 1.0f), std::max(bevelNow.y(), 0.0f), std::max(bevelNow.z(), 0.0f), std::clamp(bevelNow.w(), 0.0f, 1.0f));
     frostNow = std::clamp(frostNow, 1, 15);
@@ -171,6 +229,17 @@ void GlassSettings::readGlass()
     rimLight.opposite = std::clamp(rimGroup.readEntry("opposite", rimLight.opposite), 0.0, 1.0);
     rimLight.width = std::clamp(rimGroup.readEntry("width", rimLight.width), 0.5, 8.0);
 
+    // [Power]: with less to draw, for less long
+    const QString save = glassrc->group(QStringLiteral("Power")).readEntry("save", QStringLiteral("profile"));
+    saving = save == QLatin1String("always") || (save == QLatin1String("battery") && (m_power.onBattery || m_power.powerSaver)) || (save == QLatin1String("profile") && m_power.powerSaver);
+    if (saving) {
+        rimLight.followPointer = false;
+        liquid.damping = std::min(liquid.damping, s_savingDamping);
+        liquid.reflection = std::min(liquid.reflection, s_savingReflection);
+        liquid.sloshDamping = std::min(liquid.sloshDamping, s_savingSlosh);
+        liquid.chop = 0;
+    }
+
     // [Shape]: its outline
     const KConfigGroup shapeGroup = glassrc->group(QStringLiteral("Shape"));
     Shape shapeNow;
@@ -180,11 +249,17 @@ void GlassSettings::readGlass()
     const QString arriveNow = shapeGroup.readEntry("arrive", QStringLiteral("split"));
     arrive = arriveNow == QLatin1String("slide") ? Arrive::Slide : arriveNow == QLatin1String("bubble") ? Arrive::Bubble : Arrive::Split;
 
-    if (bevelNow != bevel || frostNow != frost || lightNow != m_light || darkFrostNow != m_darkFrost || rimLight != rim || shapeNow != shape) {
+    osd = shapeGroup.readEntry("osd", true);
+    tuning.foot = std::clamp(shapeGroup.readEntry("foot", 1.0), 0.0, 2.0);
+    tuning.letGo = std::clamp(shapeGroup.readEntry("letGo", 0.58), 0.4, 1.5);
+    tuning.speed = std::clamp(shapeGroup.readEntry("speed", 1.0), 0.25, 3.0);
+
+    if (bevelNow != bevel || frostNow != frost || dimNow != dim || lightNow != m_light || darkFrostNow != m_darkFrost || rimLight != rim || shapeNow != shape) {
         rim = rimLight;
         shape = shapeNow;
         bevel = bevelNow;
         frost = frostNow;
+        dim = dimNow;
         m_light = lightNow;
         m_darkFrost = darkFrostNow;
         Q_EMIT changed();

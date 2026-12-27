@@ -201,6 +201,9 @@ std::optional<double> GlassLiquid::run(LiquidGlassPool &pool, const LiquidGlassC
         if (fresh) {
             followers[i]->x = measured[i];
         }
+        if (i == 0) {
+            followers[i]->x += std::exchange(pool.nudge, 0.0);
+        }
         followers[i]->target = measured[i];
         moving = moving || std::abs(followers[i]->x - followers[i]->target) > 0.05 || std::abs(followers[i]->v) > 0.5;
     }

@@ -31,6 +31,13 @@ static constexpr qreal s_thinBevel = 0.35;
 static constexpr double s_skinClear = 3;
 static constexpr double s_neckReach = 44;
 static constexpr double s_neckWidth = 0.3;
+// The volume's popup: how far over the panel it sits (logical px), how much faster it comes and goes than others (it's gone
+// again in two seconds), and how far its liquid is thrown at each step (logical px: LiquidGlassPool::nudge), and how
+// fast the end it runs to sets out (px/s)
+static constexpr double s_osdGap = 14;
+static constexpr double s_osdSpeed = 1.5;
+static constexpr double s_osdNudge = 70;
+static constexpr double s_osdBulge = 110;
 
 // A notification's popup: they come and go beside each other
 static bool isPopup(const EffectWindow *w)
@@ -39,14 +46,14 @@ static bool isPopup(const EffectWindow *w)
 }
 
 // Whether a window comes and goes as a drop of glass: those KWin slides in from the screen's edge (notifications' popups,
-// and what asks for it: the launcher's and the tray's), and KRunner's, which it slides or scales, by where that's
-// set to show. Not panels: they only hide behind the edge
+// and what asks for it: the launcher's and the tray's), KRunner's, which it slides or scales, by where that's
+// set to show, and the volume's (and brightness's, ...), which it fades. Not panels: they only hide behind the edge
 bool LiquidGlassEffect::bubbles(EffectWindow *w) const
 {
     if (w->isDock()) {
         return false;
     }
-    if (isPopup(w) || w->windowClass().contains(QLatin1String("krunner"))) {
+    if (isPopup(w) || w->isOnScreenDisplay() || w->windowClass().contains(QLatin1String("krunner"))) {
         return true;
     }
     if (const SurfaceInterface *surface = w->surface()) {
@@ -59,6 +66,9 @@ bool LiquidGlassEffect::bubbles(EffectWindow *w) const
 // The side a window comes in from: 0 left, 1 top, 2 right, 3 bottom
 int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
 {
+    if (w->isOnScreenDisplay()) {
+        return 3;
+    }
     const RectF screen = w->screen()->geometryF();
     const double gaps[] = {frame.left() - screen.left(), frame.top() - screen.top(), screen.right() - frame.right(), screen.bottom() - frame.bottom()};
     if (isPopup(w)) {
@@ -81,6 +91,67 @@ int LiquidGlassEffect::sideOf(EffectWindow *w, const RectF &frame) const
         }
     }
     return w->isAppletPopup() ? std::min_element(gaps, gaps + 4) - gaps : 1; // KRunner, wherever it is
+}
+
+// The panel along the bottom of a window's screen, if it's to be seen: a full-screen window covers it
+std::optional<RectF> LiquidGlassEffect::panelBelow(const EffectWindow *w) const
+{
+    const EffectWindow *active = effects->activeWindow();
+    if (!w->screen() || (active && active->isFullScreen() && active->screen() == w->screen())) {
+        return std::nullopt;
+    }
+    const RectF screen = w->screen()->geometryF();
+    for (const auto &[other, info] : m_windows) {
+        if (!other->isDock() || other->isDeleted() || !other->isVisible() || other->screen() != w->screen()) {
+            continue;
+        }
+        const RectF panel = glassOf(other, info);
+        if (panel.width() > panel.height() && panel.top() > screen.center().y() && panel.left() < screen.center().x() && panel.right() > screen.center().x()) {
+            return panel;
+        }
+    }
+    return std::nullopt;
+}
+
+// The volume's popup: KWin has it two thirds down the screen. Splitting off, it comes out of the panel and stays just over
+// it; where there's none to be seen it swells up in KWin's place
+void LiquidGlassEffect::seatOnPanel(EffectWindow *w)
+{
+    if (m_settings.arrive != GlassSettings::Arrive::Split || !m_settings.osd || !m_settings.glass() || effects->animationTimeFactor() <= 0) {
+        return;
+    }
+    if (const std::optional<RectF> panel = panelBelow(w)) {
+        const RectF frame = w->frameGeometry();
+        const QPointF to(frame.x(), std::round(panel->top() - s_osdGap - frame.height()));
+        if (!frame.isEmpty() && frame.topLeft() != to) {
+            w->window()->move(to);
+        }
+    }
+}
+
+// Whether a window that comes as a drop splits off something, not swells up where it is
+bool LiquidGlassEffect::splitsOff(const EffectWindow *w) const
+{
+    return m_settings.arrive == GlassSettings::Arrive::Split && (!w->isOnScreenDisplay() || (m_settings.osd && panelBelow(w)));
+}
+
+// The volume's popup shows a new level: its liquid is thrown that way
+void LiquidGlassEffect::slotLevelShown(const QString &icon, int level, int most)
+{
+    const QString what = icon.section(QLatin1Char('-'), 0, 1); // (audio-volume-low, audio-volume-high ...)
+    const auto was = m_levels.constFind(what);
+    const int way = was == m_levels.constEnd() ? 0 : level > *was || (level == *was && level >= most) ? 1 : -1;
+    m_levels.insert(what, level);
+    for (auto &[w, data] : m_windows) {
+        if (way && w->isOnScreenDisplay() && !w->isDeleted()) {
+            data.pool.nudge = way * s_osdNudge;
+            // and that end of the glass bulges out under it
+            const int end = way > 0 ? 2 : 0;
+            data.skin.edges[end].v += way * s_osdBulge * m_settings.shape.stretch;
+            data.skin.middles[end].v += 1.6 * way * s_osdBulge * m_settings.shape.stretch;
+            w->addRepaintFull();
+        }
+    }
 }
 
 // What a window on its way in or out splits off or goes back into: a panel on the side it comes in from, or else
@@ -132,7 +203,7 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
     }
     const RegionF region = blurRegion(w);
     const RectF frame = region.boundingRect().translated(w->pos());
-    if (frame.isEmpty() || liquidGlassCorners(region, region.boundingRect()).isNull()) {
+    if (frame.isEmpty() || !m_settings.frameWith(liquidGlassCorners(region, region.boundingRect()), false)) {
         return;
     }
     LiquidGlassBubble &bubble = data.bubble;
@@ -140,6 +211,10 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
     bubble.since = m_frameTime;
     bubble.follow(frame, m_frameTime);
     bubble.bubbles = true;
+    bubble.tuning = m_settings.tuning;
+    if (w->isOnScreenDisplay()) {
+        bubble.tuning.speed *= s_osdSpeed;
+    }
     // KWin's other effects leave a window that's taken alone (its scale effect; the sliding ones don't ask)
     w->setData(WindowAddedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
     w->setData(WindowClosedGrabRole, QVariant::fromValue(static_cast<void *>(this)));
@@ -157,7 +232,7 @@ void LiquidGlassEffect::riseAsBubble(EffectWindow *w, BlurEffectData &data)
         const double near = bubble.side < 2 ? 0 : 1;
         bubble.at = bubble.side % 2 ? QPointF(from, near) : QPointF(near, from);
     }
-    bubble.splits = m_settings.arrive == GlassSettings::Arrive::Split;
+    bubble.splits = splitsOff(w);
     bubble.stacked = isPopup(w);
     if (bubble.splits) {
         findSource(w, frame, bubble);
@@ -177,13 +252,16 @@ void LiquidGlassEffect::slotWindowClosed(EffectWindow *w)
         return;
     }
     const double now = glassNow();
-    if (const bool splits = m_settings.arrive == GlassSettings::Arrive::Split; bubble.way == LiquidGlassBubble::Still && splits != bubble.splits) {
+    if (const bool splits = splitsOff(w); bubble.way == LiquidGlassBubble::Still && splits != bubble.splits) {
         bubble.splits = splits; // set otherwise since it came
     }
     bubble.from = bubble.open(now);
     bubble.turned = bubble.on(now);
     bubble.turnedGrowing = bubble.growing(now);
     if (bubble.way == LiquidGlassBubble::Still) {
+        const double speed = w->isOnScreenDisplay() ? s_osdSpeed : 1;
+        bubble.tuning = m_settings.tuning; // (still on its way, it goes back as it came)
+        bubble.tuning.speed *= speed;
         bubble.followedTime = -1;
         std::fill(std::begin(bubble.lag), std::end(bubble.lag), LiquidGlassFollower());
     }
@@ -293,6 +371,15 @@ static RectF pastScreen(const RectF &screen, int side)
     }
 }
 
+// Corners read off a blur region are within a px or two of the style's own: those, then
+static BorderRadius snapped(const BorderRadius &corners, double radius)
+{
+    const auto one = [radius](double r) {
+        return std::abs(r - radius) < 3 ? radius : r;
+    };
+    return BorderRadius(one(corners.topLeft()), one(corners.topRight()), one(corners.bottomRight()), one(corners.bottomLeft()));
+}
+
 // How a window's glass is drawn in this frame, if it's a Liquid Glass surface: a Plasma frame (no decoration) whose
 // corners its mask rounds off, or a panel, which docked may have none. `blurShape`: what's blurred behind it, on the
 // desktop.
@@ -308,6 +395,10 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
         return std::nullopt;
     }
     plan.frosted = m_settings.frosted;
+    plan.style = m_settings.frameWith(plan.corners, w->isDock());
+    if (plan.style) {
+        plan.corners = snapped(plan.corners, plan.style->radius);
+    }
     plan.opacity = w->opacity() * data.opacity();
     info.corners = plan.corners;
 
@@ -333,11 +424,11 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
             }
         }
     }
-    // The glass has a shape of its own: the window is drawn into a texture and bent to it (drawShaped()). While
-    // that moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
+    // The glass has a shape of its own: the window is drawn into a texture, and from that on glass of that shape
+    // (drawShaped()). A docked panel has none, but for what's splitting off it. While that shape moves it may reach past the window's frame, over its shadow, so it takes the background there too, if
     // all of that is being painted (it's fetched afresh; else for this frame it ends at the frame). Never past
     // the screen's edge: there's nothing to fetch.
-    plan.shaped = m_windowPass && (!nextTo.isEmpty() || (!plan.corners.isNull() && (bubbling || m_settings.shape != GlassSettings::Shape{0, 0, 0})))
+    plan.shaped = m_windowPass && plan.style && (!nextTo.isEmpty() || !plan.corners.isNull())
         && data.xScale() == 1 && data.yScale() == 1 && data.rotationAngle() == 0;
     if (plan.shaped) {
         LiquidGlassSkin &skin = info.skin;
@@ -429,6 +520,7 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     };
     // Where it meets the screen's edge (a docked panel), the glass runs on past it: the outline is moved
     // out beyond the bevel there, so the bevel only shows along the edges that face the screen
+    bool meets = false;
     const auto ownBox = [&](const RectF &rect, bool still) {
         float left = 0, top = 0, right = 0, bottom = 0;
         if (const LogicalOutput *output = w->screen()) {
@@ -439,12 +531,14 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
             right = rect.right() >= screen.right() - 0.5 ? out : 0;
             bottom = rect.bottom() >= screen.bottom() - 0.5 ? out : 0;
         }
+        meets = left + top + right + bottom > 0;
         return boxOf(rect, still, left, top, right, bottom);
     };
     const auto cornersOf = [&](const LiquidGlassBubble &bubble, const BorderRadius &corners, const RectF &box) {
         return (bubble.way == LiquidGlassBubble::Still ? corners : bubbleCorners(corners, box, bubble, m_frameTime, m_settings.shape.soft)).scaled(scale).toVector();
     };
     plan.frameBox = ownBox(frame, true);
+    plan.docked = w->isDock() && meets;
     plan.frameCorners = plan.corners.scaled(scale).toVector();
     LiquidGlassOutline &outline = plan.outline;
     // (a bubble ends on the very px the frame is rounded to)
@@ -488,14 +582,14 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
         outline.share[i] = w < n.window ? 0.01 : -0.01;
     }
     // a docked panel has no rim
-    plan.rim = m_rimPass && m_settings.rim.strength > 0 && !plan.corners.isNull();
+    plan.rim = m_rimPass && (m_settings.rim.strength > 0 || m_settings.innerLine > 0) && !plan.corners.isNull();
     if (!plan.rim) {
         info.litFrom.reset();
     }
     return plan;
 }
 
-// Without a shape of its own the window draws itself
+// Without a shape of its own the window draws its glass itself
 void LiquidGlassEffect::dropWindowTexture(BlurEffectData &info)
 {
     if (info.windowTexture) {

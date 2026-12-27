@@ -17,7 +17,7 @@
 //   glassoutline   what shaders/outline.glsl takes, and the glass's shaders
 //   glassliquid    the liquid, on the GPU
 //   glasswindows   which windows are glass, where their glass is now, what it's joined to
-//   glassdraw      drawing it: the bevel, the window bent to the outline, the light on the rim
+//   glassdraw      drawing it: the bevel, the glass and what the window has on it, the light on the rim
 //   glassinput     the pointer: clicks, and the light that follows it
 
 #include "liquidglass.h"
@@ -215,6 +215,9 @@ LiquidGlassEffect::LiquidGlassEffect()
 
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/kde/KWin/LiquidGlass"), QStringLiteral("org.kde.KWin.LiquidGlass"),
                                                  this, QDBusConnection::ExportScriptableSlots);
+    // Plasma says what its volume popup shows (and brightness, ...)
+    QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/org/kde/osdService"), QStringLiteral("org.kde.osdService"), QStringLiteral("osdProgress"),
+                                          this, SLOT(slotLevelShown(QString, int, int)));
 
     m_valid = true;
 }
@@ -436,6 +439,12 @@ void LiquidGlassEffect::slotWindowAdded(EffectWindow *w)
     });
 
     updateBlurRegion(w);
+    if (w->isOnScreenDisplay()) {
+        connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this, w]() { // (KWin puts it back as its size changes)
+            seatOnPanel(w);
+        });
+        seatOnPanel(w);
+    }
 }
 
 void LiquidGlassEffect::slotWindowDeleted(EffectWindow *w)
@@ -662,7 +671,7 @@ void LiquidGlassEffect::drawWindow(const RenderTarget &renderTarget, const Rende
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
     const std::optional<LiquidGlassPlan> drawn = std::exchange(m_drawn, std::nullopt);
 
-    // Draw the window over the blurred area, bent to the glass's outline if that isn't the one it has drawn
+    // Draw the window over the blurred area: on the effect's own glass if it's one of the style's, or as it is
     if (!drawn || !drawn->shaped || !drawShaped(renderTarget, viewport, w, deviceRegion, data, *drawn)) {
         effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }

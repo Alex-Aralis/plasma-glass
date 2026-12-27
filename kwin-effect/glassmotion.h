@@ -119,6 +119,20 @@ struct LiquidGlassBubble
     bool sideways = false; // KWin slides it in from the side, not from above or below
     bool bubbles = false; // it's a window that comes and goes like this
 
+    // [Shape] foot, letGo and speed, as they were when it set off
+    struct Tuning
+    {
+        double foot = 1; // how far the foot it stands on flares out (0: not at all)
+        double letGo = 0.58; // s: when its neck has pinched off
+        double speed = 1;
+        bool operator==(const Tuning &) const = default;
+    };
+    Tuning tuning;
+    double pace() const; // s a second of it takes, at that speed and the one set for all animations
+    double pinches() const; // s: when its neck starts to close in,
+    double settles() const; // when it springs to its place,
+    double whole() const; // and when it's there
+
     bool splits = false; // off what's on that side of it:
     bool stacked = false; // there may be others next to it along that side
     int side = 3; // 0 left, 1 top, 2 right, 3 bottom

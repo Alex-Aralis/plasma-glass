@@ -49,6 +49,12 @@ PANEL_GLOW_DEPTH = 8
 PANEL_MARGIN = 4         # the frame's margins, as Breeze's
 PANEL_THICK_MARGIN = 8   # thick-*: from the glass's edge to the applets (Plasma adds a small spacing)
 
+# For the Liquid Glass effect alone (liquidglassrc). What shows through a popup is dimmed where it's so bright that the glass
+# would come out brighter than this (0..1): over a white window the text on it has a contrast of 5:1 and more then, and the dim
+# text beside it 4:1. None: never.
+BRIGHTEST_GLASS = 0.365
+INNER_LINE = 0           # how dark a line inside the rim is where what's behind is bright, so white glass has an edge there
+
 _defs = []
 
 
@@ -429,6 +435,7 @@ VARIANTS = {
             "HIGHLIGHT": {"hover": 0.05, "selected": 0.09, "selected+hover": 0.12},
             "SB_SLIDER": 0.30, "SB_HOVER": 0.50, "SB_TRACK": 0.06,
             "HEADING": {"band": 0.035, "line": 0.12},
+            "BRIGHTEST_GLASS": None, "INNER_LINE": 0.14,
         },
     },
     "liquid-glass-dark-frost": {
@@ -442,6 +449,17 @@ VARIANTS = {
         },
     },
 }
+
+
+def effect_numbers():
+    """liquidglassrc: what the effect has to know to draw the same glass itself, along the outline it gives it."""
+    tint = 0x23 / 255  # (the default scheme's; what's in use is read off the window)
+    brightest = 1 if BRIGHTEST_GLASS is None else (BRIGHTEST_GLASS - tint * FILL_TRANSLUCENT) / (1 - FILL_TRANSLUCENT)
+    frame = lambda name, r, depth, size: (f"[{name}]\nradius={r}\nhairline={RIM['side']}\nglow={GLOW['side']}\nglowDepth={depth}\n"
+                                          f"shadow={SHADOW_ALPHA}\nshadowSize={size}\n")
+    return ("# What generate.py drew this style with, for the Liquid Glass effect (kwin-effect/glasssettings.cpp)\n"
+            f"[Glass]\nbrightest={brightest:.3f}\ninnerLine={INNER_LINE}\n\n"
+            + frame("Popup", R, GLOW_DEPTH, SHADOW) + "\n" + frame("Panel", PANEL_R, PANEL_GLOW_DEPTH, PANEL_SHADOW))
 
 
 def write(out, rel, content):
@@ -484,6 +502,7 @@ def generate(style_id, variant):
         write(out, "widgets/lineedit.svgz", lineedit_svg())
         write(out, "widgets/viewitem.svgz", viewitem_svg())
         write(out, "widgets/plasmoidheading.svgz", heading_svg())
+        (out / "liquidglassrc").write_text(effect_numbers())
     finally:
         globals().update(defaults)
     meta = {
