@@ -89,6 +89,7 @@ if [ -n "${CLICKS:-}" ] || [ -n "${DRAGS:-}" ]; then
             printf "wait 100\nup\nwait 900\n" }'
       done; } >"$CLICK_INPUT"
 fi
+if [ -n "${STEPS:-}" ] && grep -q FAKEINPUT "$STEPS"; then FAKEINPUT=$(fakeinput); export FAKEINPUT; fi  # (they may use it)
 plasmashell_bus
 case "$OUT" in
     *.mp4)

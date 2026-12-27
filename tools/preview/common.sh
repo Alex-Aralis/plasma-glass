@@ -6,6 +6,7 @@
 #   STYLE=repo         Plasma Style to preview: "repo" (default), "repo-light" or "repo-dark-frost" generate
 #                      the Liquid Glass styles from this checkout into the private data dir and preview
 #                      Liquid Glass, Light or Dark Frost; anything else is an installed style id
+#   COLORS=name        a colour scheme for the apps in the preview, e.g. BreezeLight (default: yours)
 #   WALLPAPER=path     background image (default: your desktop wallpaper, else Breeze's "Next")
 #   WIDTH/HEIGHT/SCALE virtual screen (default 1920x1200 at 1.1)
 #   WALLPAPER_PAN=px/s the wallpaper scrolls up and down at this speed (record.sh: content moving behind
@@ -68,6 +69,17 @@ prepare() {
         key="${setting%%=*}"
         kwriteconfig6 --file "$WORK/cfg/plasma-glassrc" --group "${key%%/*}" --key "${key#*/}" "${setting#*=}"
     done
+    if [ -n "${COLORS:-}" ]; then  # the scheme's groups in place of yours, as plasma-apply-colorscheme writes them
+        python3 -I - "$WORK/cfg/kdeglobals" "/usr/share/color-schemes/$COLORS.colors" <<'PY' || die "no colour scheme $COLORS"
+import re, sys
+def groups(path):
+    return re.findall(r'(?ms)^(\[[^\n]*\])\n(.*?)(?=^\[|\Z)', open(path).read())
+is_color = lambda head: re.match(r'\[(Color|WM\])', head)
+mine = [g for g in groups(sys.argv[1]) if not is_color(g[0])]
+theirs = [g for g in groups(sys.argv[2]) if is_color(g[0])]
+open(sys.argv[1], 'w').write('\n'.join(head + '\n' + body.strip() + '\n' for head, body in mine + theirs))
+PY
+    fi
     name="$STYLE"
     case "$STYLE" in
         repo|repo-light|repo-dark-frost)

@@ -16,10 +16,11 @@
 #                              SECONDS_CAPTURED into record.mkv (frames.py record), HOVER_INPUT sent as it starts
 #   session.sh settings KCM [ARGS]  System Settings on page KCM, given ARGS (systemsettings --args), after
 #                              2 + HOLD s (4); ARGS2: then sent to the open page as KRunner's results do,
-#                              shots/before.png just before
+#                              shots/before.png just before. WINDOW=maximized|left: the window's state;
+#                              HOVER_INPUT: fakeinput commands sent then, the shot CLICK_WAIT s later (1.5)
 # Any mode: INDEXING="DELAY DURATION" starts a stand-in search service (fake-indexer.py) that reports
 # indexing progress for DURATION seconds after DELAY.
-# Any but settings and dialog: STEPS=file records STEPS_AREA (JSON; else the window, or the panel) for SECONDS_CAPTURED on the
+# Any but dialog: STEPS=file records STEPS_AREA (JSON; else the window, or the panel) for SECONDS_CAPTURED on the
 #                              glass's own clock (frames.py step) into record.mkv, once it's all set up, instead of
 #                              what that mode does then
 MODE="$1"; shift
@@ -215,6 +216,10 @@ for (const w of workspace.windowList())
     if (String(w.resourceClass).indexOf("systemsettings") >= 0)
         w.frameGeometry = {x: ($WIDTH / $SCALE - 1240) / 2, y: ($HEIGHT / $SCALE - 760) / 2, width: 1240, height: 760};
 JS
+        case "${WINDOW:-}" in
+            maximized) sed 's/w.frameGeometry = .*/w.setMaximize(true, true);/' "$WORK/size.js" >"$WORK/size2.js" && mv "$WORK/size2.js" "$WORK/size.js" ;;
+            left) sed 's/w.frameGeometry = .*/{ workspace.activeWindow = w; workspace.slotWindowQuickTileLeft(); }/' "$WORK/size.js" >"$WORK/size2.js" && mv "$WORK/size2.js" "$WORK/size.js" ;;
+        esac
         id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$WORK/size.js" preview-size)
         qdbus6 org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
         sleep "${HOLD:-4}"
@@ -223,6 +228,11 @@ JS
             # shellcheck disable=SC2086
             env ${SYSTEMSETTINGS_ENV:-} systemsettings "$1" --args "$ARGS2" >>"$WORK/app.log" 2>&1
             sleep 3
+        fi
+        if [ -n "${STEPS:-}" ]; then
+            stepped "$(awk "BEGIN{printf \"{\\\"x\\\": %d, \\\"y\\\": %d, \\\"width\\\": 1360, \\\"height\\\": 880}\", ($WIDTH / $SCALE - 1360) / 2, ($HEIGHT / $SCALE - 880) / 2}")"
+        elif [ -n "${HOVER_INPUT:-}" ]; then
+            "$FAKEINPUT" <"$HOVER_INPUT"; sleep "${CLICK_WAIT:-1.5}"
         fi
         ;;
     popup)
