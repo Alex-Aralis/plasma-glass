@@ -108,6 +108,7 @@ Each has its story in HISTORY.md.
 - A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's
   maximize effect draws only the old window into it.
 - The user's windows have no title bars (a rule in `kwinrulesrc`, which the previews copy): don't go by `decoration()` alone.
+- What a preview's programs write must stay under `$WORK`: config, data and state (`run_session`).
 - Never `pkill` a program for a preview: it runs as the user, whose own would go too. Close it through the preview's KWin.
 - Docks and tooltips' edges keep still. Popups next to each other keep `s_skinClear` apart unless `[Shape] merge` is set.
 

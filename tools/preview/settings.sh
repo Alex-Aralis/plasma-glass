@@ -15,6 +15,7 @@ if [ -n "${INPUT:-}" ] || [ -n "${STEPS:-}" ]; then FAKEINPUT=$(fakeinput); expo
 if [ -n "${INPUT:-}" ]; then HOVER_INPUT=$(realpath "$INPUT"); export HOVER_INPUT; fi
 if [ -n "${STEPS:-}" ]; then mkdir -p "$WORK"; TOOL_PYTHON=$(pil_python); export TOOL_PYTHON; rm -f "$WORK/record.mkv"; fi
 prepare
+rm -f "$WORK/state/systemsettingsstaterc"  # or it opens maximized after a WINDOW=maximized
 run_session settings "$KCM" "${3:-}"
 if [ -n "${STEPS:-}" ]; then
     [ -s "$WORK/record.mkv" ] || die "nothing recorded (see $WORK/*.log)"
