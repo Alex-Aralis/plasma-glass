@@ -1,17 +1,19 @@
 #!/bin/sh
 # Looks for one-frame jumps as Liquid Glass popups come and go: something that changes all at once between two frames
 # (a shade, a corner, an edge) where everything around those frames runs smoothly.
-#   tools/preview/jumps.sh OUTDIR [SCENE...]    SCENE: launcher, docked, notifications, krunner, osd, click (default: all)
+#   tools/preview/jumps.sh OUTDIR [SCENE...]    SCENE: launcher, docked, notifications, krunner, flicker, osd, click
+#                                             (default: all)
 # Each scene is recorded losslessly into OUTDIR/SCENE.mkv on the glass's own clock (KWIN_LIQUID_GLASS_CLOCK=step), which
 # goes on by exactly 1/60 s from one frame to the next however long KWin takes to draw and capture one, so a slow or busy
 # machine shows the same frames as a fast one and nothing in them is the recording's. jumps.py then prints each jump it
-# finds, and this fails if there are any. With the defaults of the glass's settings (GLASS="Shape/arrive=bubble ..."
+# finds, and this fails if there are any. The flicker scene is the exception: it runs in real time, and jumps.py looks for frames
+# that the next one undoes. With the defaults of the glass's settings (GLASS="Shape/arrive=bubble ..."
 # changes them, GLASSRC= takes yours) and Dark Frost (STYLE); KWIN_EFFECT as in common.sh.
 set -eu
 style=${STYLE:-repo-dark-frost}
 . "$(dirname "$0")/common.sh"
 OUTDIR=$(realpath -m "${1:?usage: jumps.sh OUTDIR [SCENE...]}"); shift
-[ $# -gt 0 ] || set -- launcher docked notifications krunner osd click
+[ $# -gt 0 ] || set -- launcher docked notifications krunner flicker osd click
 mkdir -p "$OUTDIR" "$WORK"
 PYTHON=$(pil_python)
 "$PYTHON" -c 'import numpy' 2>/dev/null || "$WORK/venv/bin/pip" install -q numpy
@@ -41,6 +43,9 @@ for scene in "$@"; do
             printf '%s\n' "0.1 qdbus6 org.kde.krunner /App org.kde.krunner.App.toggleDisplay" \
                 "1.2 qdbus6 org.kde.krunner /App org.kde.krunner.App.toggleDisplay" >"$STEPS"
             BUSY=0 PAD=200 SECONDS_CAPTURED=3 sh "$HERE/record.sh" "$OUTDIR/$scene.mp4" "system settings" ;;
+        flicker)  # the same on a screen at scale 1.1, as it runs: its results unfold through all heights as it comes in
+            BUSY=0 PAD=200 SECONDS_CAPTURED=5 TOGGLE_AT="0.5 1.7 3.0 4.0" WIDTH=1760 HEIGHT=1100 SCALE=1.1 REFRESH=60000 \
+                STEPS='' KWIN_ENV='' sh "$HERE/record.sh" "$OUTDIR/$scene.mp4" "settings" ;;
         osd)  # louder, and louder again
             printf '%s\n' "0.1 $osd 40" "1.3 $osd 45" "1.5 $osd 50" >"$STEPS"
             CROP=420 START=350 CROP_WIDTH=900 SECONDS_CAPTURED=2.6 SETTLE=0.3 sh "$HERE/panel.sh" "$OUTDIR/$scene.mp4" ;;
@@ -53,6 +58,7 @@ for scene in "$@"; do
     # (KWin draws on without a shader that doesn't compile: smooth, but not what this is to look at)
     if grep -aE "Failed to load .*(shader|pass)" "$WORK/kwin.log" >&2; then failed=1; continue; fi
     [ -s "$OUTDIR/$scene.mkv" ] || { echo "nothing recorded, see $OUTDIR/$scene.log" >&2; failed=1; continue; }
-    "$PYTHON" "$HERE/jumps.py" "$OUTDIR/$scene.mkv" "$STEPS" || failed=1
+    [ "$scene" = flicker ] && how=--flicker || how=$STEPS
+    "$PYTHON" "$HERE/jumps.py" "$OUTDIR/$scene.mkv" "$how" || failed=1
 done
 [ -z "$failed" ]

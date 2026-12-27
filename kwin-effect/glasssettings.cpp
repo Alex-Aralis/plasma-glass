@@ -109,9 +109,13 @@ const GlassSettings::Frame *GlassSettings::frameWith(const BorderRadius &corners
     if (isPanel) {
         return &panel;
     }
-    // (they come within a px or two of what they are)
-    const double most = std::max({corners.topLeft(), corners.topRight(), corners.bottomRight(), corners.bottomLeft()});
-    return std::abs(most - popup.radius) < 3 ? &popup : nullptr;
+    double sum = 0;
+    int round = 0;
+    for (const double r : {corners.topLeft(), corners.topRight(), corners.bottomRight(), corners.bottomLeft()}) {
+        sum += r;
+        round += r > 0;
+    }
+    return round && popup.isRadius(sum / round) ? &popup : nullptr;
 }
 
 void GlassSettings::readStyle()

@@ -16,6 +16,7 @@
 #include <QString>
 #include <QVector4D>
 
+#include <cmath>
 #include <optional>
 
 namespace KWin
@@ -58,6 +59,12 @@ public:
         double shadow; // how dark it is around it, fading over
         double shadowSize;
         bool operator==(const Frame &) const = default;
+        /// whether a corner read off a blur region is this frame's. That's exact at scale 1, but on a screen scaled by a fraction
+        /// the mask is stretched to the window's size: 26 px read as up to 31 at 1.1, while KRunner's results unfold
+        bool isRadius(double r) const
+        {
+            return std::abs(r - radius) < radius / 4;
+        }
     };
     Frame popup;
     Frame panel;

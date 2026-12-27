@@ -26,9 +26,9 @@ elif [ -n "${HOVER:-}" ]; then
         printf 'move %s %s\nwait 50\nby 1 0\nwait %s\n' "$x" "$y" "$(awk "BEGIN{print ${HOVER_HOLD:-3}*1000-50}")"
     done >"$HOVER_INPUT"
 fi
-# KRunner centred at a fixed spot, whatever your own krunnerrc says (TOP: its top edge, a share of the
-# screen's height)
-kwriteconfig6 --file "$WORK/cfg/krunnerrc" --group General --key FloatingCenterX 0.5
+# KRunner centred at a fixed spot, whatever your own krunnerrc says (TOP: its top edge, CENTER: its middle, shares
+# of the screen's height and width)
+kwriteconfig6 --file "$WORK/cfg/krunnerrc" --group General --key FloatingCenterX "${CENTER:-0.5}"
 kwriteconfig6 --file "$WORK/cfg/krunnerrc" --group General --key FloatingTop "${TOP:-0.2}"
 export KRUNNER_ENV="KRUNNER_BUSY_DEMO=${BUSY:-1} ${KRUNNER_ENV:-}" KWIN_ENV="${KWIN_ENV:-}" \
     REFRESH="${REFRESH:-120000}" SECONDS_CAPTURED="${SECONDS_CAPTURED:-6}" TOGGLE_AT="${TOGGLE_AT:-}"

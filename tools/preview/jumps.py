@@ -6,6 +6,8 @@
 # another. A jump is a change several times as big as all of those. STEPS (frames.py step's)
 # says when something was opened or closed: that may come all at once. --sheet: each jump, before, after and the
 # difference x8. Exits 1 if there are any.
+#   jumps.py VIDEO --flicker
+# For what runs in real time: frames much of whose change the next one undoes. Text on the move does that too, a little.
 import subprocess
 import sys
 
@@ -14,6 +16,7 @@ import numpy as np
 TILE = 40
 FACTOR = 3.0  # as many times the change of the frames around it
 CLIP = 40     # no pixel counts for more than this (or an edge that covers a bright star would do)
+UNDONE = 0.12 # of the picture, and it's a flicker
 FLOOR = 1.6   # and at least this much more than that, averaged over the tile (0..255)
 
 
@@ -38,8 +41,23 @@ def beside(change):
     return np.maximum.reduce([padded[y:y + h, x:x + w] for y in range(3) for x in range(3)])
 
 
+def flicker(video):
+    found = 0
+    for i in range(1, len(video) - 1):
+        a, b, c = video[i - 1:i + 2]
+        undone = np.minimum(np.abs(b - a).max(2), np.abs(c - b).max(2)) - np.abs(c - a).max(2) > 8
+        if (share := undone.mean()) > UNDONE:
+            found += 1
+            print(f"  {i / 60:.3f} s: {share:.0%} of the picture changes and changes back")
+    print(f"  {len(video)} frames, {found} flicker(s)")
+    sys.exit(bool(found))
+
+
 def main():
     args = sys.argv[1:]
+    if "--flicker" in args:
+        args.remove("--flicker")
+        flicker(frames(args[0]))
     sheet = args.pop(args.index("--sheet") + 1) if "--sheet" in args else None
     args = [a for a in args if a != "--sheet"]
     video = frames(args[0])

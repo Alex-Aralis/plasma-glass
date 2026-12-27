@@ -59,6 +59,18 @@ aesthetic?") and then: "go on all".
   The new window takes the old one's drop as it is and goes on from there (`takeOver()`): its clocks, skin and liquid; the old
   one isn't drawn any more (`gone`). Not notifications, which come and go beside each other.
 
+## 2026-12-27: KRunner flickered as it came in
+
+The user: "krunner now flickers while spawning in from off screen", with its results open. Since the effect draws the glass itself
+it only does so for frames with the style's corner radius, read off the blur region to within 3 px. On the laptop's screen, at
+scale 1.1, the mask is stretched to the window's size, and wherever height x 1.1 rounds down a corner reads as up to 30.8 px in
+place of 26. So as the results unfolded, every few frames KRunner was drawn as a plain window, in its final place and without
+frost; and any popup of such a height never was a drop at all. `Frame::isRadius()` allows a quarter of the radius now, the mean of
+the corners counts, and a window that was glass the frame before stays glass.
+The checks had missed it: the previews ran at scale 1, where the reading is exact, and jumps.py looks for one jump in a smooth
+run, which a flicker isn't. Its `flicker` scene runs KRunner in real time at 1.1 and looks for frames the next one undoes: 28-37 %
+of the picture before, 4 % at most now.
+
 ## Up to 2026-12-26
 
 - **Run `tools/check-patches.sh` before every emerge.** qmllint misses runtime-only QML errors.

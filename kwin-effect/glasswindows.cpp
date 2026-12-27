@@ -392,11 +392,11 @@ static RectF pastScreen(const RectF &screen, int side)
     }
 }
 
-// Corners read off a blur region are within a px or two of the style's own: those, then
-static BorderRadius snapped(const BorderRadius &corners, double radius)
+// Corners read off a blur region aren't quite the style's own: those, then
+static BorderRadius snapped(const BorderRadius &corners, const GlassSettings::Frame &style)
 {
-    const auto one = [radius](double r) {
-        return std::abs(r - radius) < 3 ? radius : r;
+    const auto one = [&style](double r) {
+        return style.isRadius(r) ? style.radius : r;
     };
     return BorderRadius(one(corners.topLeft()), one(corners.topRight()), one(corners.bottomRight()), one(corners.bottomLeft()));
 }
@@ -417,8 +417,11 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
     }
     plan.frosted = m_settings.frosted;
     plan.style = m_settings.frameWith(plan.corners, w->isDock());
+    if (!plan.style && info.windowTexture) {
+        plan.style = &m_settings.popup; // it was the frame before: it doesn't turn into another's from one to the next
+    }
     if (plan.style) {
-        plan.corners = snapped(plan.corners, plan.style->radius);
+        plan.corners = snapped(plan.corners, *plan.style);
     }
     plan.opacity = w->opacity() * data.opacity();
     info.corners = plan.corners;

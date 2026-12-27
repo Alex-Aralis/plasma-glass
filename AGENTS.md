@@ -92,6 +92,8 @@ Each has its story in HISTORY.md.
 **The effect: drawing**
 - A shader that doesn't compile is left out and KWin draws on without it: look for "Failed to load" in KWin's log. The shaders that
   take `outline.glsl` share its uniforms' names.
+- What's read off a blur region (corners, bounds) is exact only at scale 1: allow for a stretched mask, and look at a change at
+  `SCALE=1.1` too. No window may switch between the effect's glass and the plain one from one frame to the next.
 - At rest the glass must look as the style's SVG does, so that a window without the effect and one with it match.
 - Never let the window's content bend, stretch or be cut hard at an edge: fade it.
 - Nothing may change at once as a motion ends (noise, corners, what goes into the frost). Fade it, don't move an edge in.
