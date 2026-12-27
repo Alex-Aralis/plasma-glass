@@ -1307,14 +1307,24 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/global/Gl
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentItemHighLight.qml b/applets/systemtray/qml/CurrentItemHighLight.qml
 --- a/applets/systemtray/qml/CurrentItemHighLight.qml
 +++ b/applets/systemtray/qml/CurrentItemHighLight.qml
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,8 @@
      z: -1 // always draw behind icons
  
      imagePath: "widgets/tabbar"
-+    enabledBorders: KSvg.FrameSvg.NoBorder // no line at the panel's edge, only a style's fill
++    // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
++    enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
      prefix: {
          let prefix;
          switch (location) {
+@@ -50,7 +52,7 @@
+         if (!hasElementPrefix(prefix)) {
+             prefix = "active-tab";
+         }
+-        return prefix;
++        return ["open-item", prefix];
+     }
+ 
+     // update when System Tray is expanded - applet activated or hidden icons shown
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/CMakeLists.txt b/krunner/CMakeLists.txt
 --- a/krunner/CMakeLists.txt
 +++ b/krunner/CMakeLists.txt

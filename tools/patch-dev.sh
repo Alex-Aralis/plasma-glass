@@ -43,7 +43,7 @@ CAT_plasma_workspace=kde-plasma CAT_milou=kde-plasma CAT_kwin=kde-plasma CAT_pla
 DIRS_plasma_workspace="krunner applets/notifications applets/systemtray shell"
 DIRS_milou="lib"
 DIRS_kwin="src"
-DIRS_plasma_desktop="kcms/keys runners/keys desktoppackage applets/kickoff applets/showdesktop"
+DIRS_plasma_desktop="kcms/keys runners/keys desktoppackage applets/kickoff applets/pager applets/showdesktop"
 PATCH_plasma_workspace=plasma-workspace-tweaks.patch
 PATCH_milou=milou-section-headers.patch
 PATCH_kwin=kwin-window-behavior-tabs.patch

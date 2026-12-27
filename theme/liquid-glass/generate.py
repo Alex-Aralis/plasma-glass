@@ -7,9 +7,9 @@ Three styles come out of one run: "Liquid Glass" (follows your colour scheme) ne
 ../liquid-glass-dark-frost.
 
 Drawn here: dialogs/background (KRunner, Kickoff, the calendar and other popups), the panel's
-background (the same glass as a bar, floating or docked) and the popups' scrollbars, search fields, list
-highlights and header bands; every other element falls back to the default Breeze style. Base colours
-follow the active colour scheme.
+background (the same glass as a bar, floating or docked), the pills on it (tasks, the pager's desktops, the
+item whose popup is open) and the popups' scrollbars, search fields, tabs, list highlights and header
+bands; every other element falls back to the default Breeze style. Base colours follow the active colour scheme.
 
 Plasma measures each element by its bounding box, so every piece is built from fills that stay
 inside an exact tile rectangle (no strokes, which would grow the box by half a pixel and misalign
@@ -286,13 +286,16 @@ def scrollbar_svg():
 
 # ---------------------------------------------------------------------------- simple glass frames
 
-def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16):
-    """Nine stroke-free tiles of a rounded rectangle in the text colour: optional fill and rim opacity."""
-    paint = lambda op: f'class="ColorScheme-Text" style="fill:currentColor;fill-opacity:{op}"'
+def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16, inset=(0, 0), color="Text"):
+    """Nine stroke-free tiles of a rounded rectangle in the text colour (or another of the scheme's): optional fill and rim
+    opacity. It keeps `inset` px off the frame's edges, sideways and up and down."""
+    paint = lambda op: f'class="ColorScheme-{color}" style="fill:currentColor;fill-opacity:{op}"'
+    dx, dy = inset
     centres = {"topleft": (r, r, (0, r), (r, 0)), "topright": (0, r, (0, 0), (r, r)),
                "bottomright": (0, 0, (r, 0), (0, r)), "bottomleft": (r, 0, (r, r), (0, 0))}
-    pos = {"topleft": (0, 0), "top": (r, 0), "topright": (r + k, 0), "left": (0, r), "center": (r, r),
-           "right": (r + k, r), "bottomleft": (0, r + k), "bottom": (r, r + k), "bottomright": (r + k, r + k)}
+    cx1, cy1 = dx + r, dy + r  # the corner tiles' size
+    pos = {"topleft": (0, 0), "top": (cx1, 0), "topright": (cx1 + k, 0), "left": (0, cy1), "center": (cx1, cy1),
+           "right": (cx1 + k, cy1), "bottomleft": (0, cy1 + k), "bottom": (cx1, cy1 + k), "bottomright": (cx1 + k, cy1 + k)}
     rims = {"top": (0, 0, k, rim_w), "bottom": (0, r - rim_w, k, rim_w), "left": (0, 0, rim_w, k), "right": (r - rim_w, 0, rim_w, k)}
     out = []
     for name, (x, y) in pos.items():
@@ -315,7 +318,10 @@ def glass_frame(prefix, x0, y0, r, fill=None, rim=None, rim_w=1, k=16):
             if rim and name in rims:
                 rx, ry, rw, rh = rims[name]
                 body += f'<rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" {paint(rim)}/>'
-        out.append(tile(f"{prefix}-{name}", x0 + x, y0 + y, w, h, body))
+        ox, oy = dx if "left" in name else 0, dy if "top" in name else 0
+        if ox or oy:
+            body = f'<g transform="translate({ox},{oy})">{body}</g>'
+        out.append(tile(f"{prefix}-{name}", x0 + x, y0 + y, w if x == cx1 else cx1, h if y == cy1 else cy1, body))
     return "".join(out)
 
 
@@ -404,6 +410,60 @@ def viewitem_svg():
     return standalone(parts, 80, 200)
 
 
+# Pills on the panel and in the popups' tab bars, in the text colour like the list highlights, where Breeze has blue boxes with
+# a line along one edge. A style's file stands in for all of Breeze's, so all its elements are here (but for the left, top and
+# right panels' own, which fall back to these).
+PILL_R = 8
+PILL_GAP = 4             # from the glass's edge, as the pager's desktops keep off it
+PILL = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
+
+
+def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None):
+    """A pill's frame, its padding (top, bottom, left, right) beside it."""
+    return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color)
+            + margins(prefix, x0 + 50, y0, *margin))
+
+
+def tasks_svg():
+    """widgets/tasks: a window's button in the task manager, and the dots on one that stands for several."""
+    states = {"normal": ("normal", {}), "minimized": ("minimized", {}), "hover": ("hover", {}), "launcher-hover": ("hover", {}),
+              "focus": ("active", {"rim": True}), "focus-hover": ("active+hover", {"rim": True}),
+              "attention": ("active", {"color": "NeutralText", "opacity": 0.42}),
+              "progress": ("active", {"color": "PositiveText", "opacity": 0.36})}
+    parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
+    for i, (prefix, (state, more)) in enumerate(states.items()):
+        parts.append(pill(prefix, 0, i * 50, state, (1, PILL_GAP), (4, 4, 4, 4), **more))
+    # two dots between the pill and the glass's edge (they're anchored to that)
+    dot = lambda x, y: f'<circle cx="{x}" cy="{y}" r="1.25" class="ColorScheme-Text" style="fill:currentColor;fill-opacity:0.8"/>'
+    mid = PILL_GAP / 2
+    for i, side in enumerate(("bottom", "top", "left", "right")):
+        w, h, spots = (8, PILL_GAP, ((2, mid), (6, mid))) if side in ("bottom", "top") else (PILL_GAP, 8, ((mid, 2), (mid, 6)))
+        parts.append(tile(f"group-expander-{side}", 100, i * 20, w, h, "".join(dot(*spot) for spot in spots)))
+    return standalone(parts, 120, len(states) * 50)
+
+
+def pager_svg():
+    """widgets/pager: a desktop in the pager. Its insets, which Plasma has no use for here, are how round its corners are:
+    plasma-desktop-tweaks.patch rounds the windows in it to match."""
+    parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
+    for i, (prefix, state) in enumerate((("normal", "normal"), ("hover", "hover"), ("active", "active"))):
+        parts.append(pill(prefix, 0, i * 50, state, (1, 0), (2, 2, 2, 2), rim=prefix == "active"))
+        parts += [f'<rect id="{prefix}-hint-{side}-inset" x="{75 + 5 * j}" y="{i * 50}" width="{w}" height="{h}" fill="#0f0"/>'
+                  for j, (side, w, h) in enumerate((("top", 2, PILL_R), ("bottom", 2, PILL_R), ("left", PILL_R, 2), ("right", PILL_R, 2)))]
+    return standalone(parts, 110, 150)
+
+
+def tabbar_svg():
+    """widgets/tabbar: the tab that's open in a tab bar (Kickoff's footer), and (open-item: plasma-desktop-tweaks.patch) the
+    panel's item whose popup is open."""
+    parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>',
+             pill("open-item", 0, 0, "active", (1, PILL_GAP), (4, 4, 4, 4))]
+    # (Breeze's padding: the tabs' own)
+    for i, (side, margin) in enumerate({"south": (10, 10, 6, 6), "north": (10, 10, 6, 6), "west": (5, 5, 4, 8), "east": (5, 5, 8, 4)}.items()):
+        parts.append(pill(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
+    return standalone(parts, 100, 250)
+
+
 # ---------------------------------------------------------------------------- variants
 
 # Plasma colours for the light style, on top of Breeze Light: macOS-like near-white glass and
@@ -433,6 +493,7 @@ VARIANTS = {
             "GLOW": {"top": 0.05, "side": 0.05, "bottom": 0.05},
             "FIELD": {"base_fill": 0.05, "base_rim": 0.10, "hover": 0.18, "focus": 0.30, "halo": 0.06},
             "HIGHLIGHT": {"hover": 0.05, "selected": 0.09, "selected+hover": 0.12},
+            "PILL": {"minimized": 0.025, "normal": 0.05, "hover": 0.09, "active": 0.14, "active+hover": 0.18, "rim": 0.08},
             "SB_SLIDER": 0.30, "SB_HOVER": 0.50, "SB_TRACK": 0.06,
             "HEADING": {"band": 0.035, "line": 0.12},
             "BRIGHTEST_GLASS": None, "INNER_LINE": 0.14,
@@ -502,6 +563,9 @@ def generate(style_id, variant):
         write(out, "widgets/lineedit.svgz", lineedit_svg())
         write(out, "widgets/viewitem.svgz", viewitem_svg())
         write(out, "widgets/plasmoidheading.svgz", heading_svg())
+        write(out, "widgets/tasks.svgz", tasks_svg())
+        write(out, "widgets/pager.svgz", pager_svg())
+        write(out, "widgets/tabbar.svgz", tabbar_svg())
         (out / "liquidglassrc").write_text(effect_numbers())
     finally:
         globals().update(defaults)

@@ -73,28 +73,90 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/kickoff/main.qml b/appl
  
              Kirigami.Icon {
                  id: buttonIcon
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/pager/qml/main.qml b/applets/pager/qml/main.qml
+--- a/applets/pager/qml/main.qml
++++ b/applets/pager/qml/main.qml
+@@ -394,6 +394,11 @@
+                     opacity: desktop.state === usedPrefix ? 1 : 0
+                 }
+ 
++                // plasma-glass: in a style that says how round its desktops' corners are (the frame's inset hints), the windows
++                // keep a little off the edge and are round and borderless too
++                readonly property real corner: Math.max(0, desktopFrame.inset.top)
++                readonly property real windowInset: corner > 0 ? 3 : 0
++
+                 PagerFrame {
+                     id: desktopFrame
+                     z: 2 // Above window outlines, but below label
+@@ -489,10 +494,13 @@
+ 
+                             z: 1 + stackingOrder
+                             /* since we move clipRect with 1, move it back */
+-                            x: Math.round(geometry.x * pagerItemGrid.widthScaleFactor) - 1
+-                            y: Math.round(geometry.y * pagerItemGrid.heightScaleFactor) - 1
+-                            width: Math.round(geometry.width * pagerItemGrid.widthScaleFactor)
+-                            height: Math.round(geometry.height * pagerItemGrid.heightScaleFactor)
++                            readonly property real widthScale: pagerItemGrid.widthScaleFactor * (1 - 2 * desktop.windowInset / desktop.width)
++                            readonly property real heightScale: pagerItemGrid.heightScaleFactor * (1 - 2 * desktop.windowInset / desktop.height)
++                            x: Math.round(geometry.x * widthScale + desktop.windowInset) - 1
++                            y: Math.round(geometry.y * heightScale + desktop.windowInset) - 1
++                            width: Math.round(geometry.width * widthScale)
++                            height: Math.round(geometry.height * heightScale)
++                            radius: Math.max(0, Math.min(desktop.corner - desktop.windowInset, width / 3, height / 3))
+                             visible: Plasmoid.configuration.showWindowOutlines && !minimized
+                             color: {
+                                 if (desktop.isCurrent) {
+@@ -510,7 +518,7 @@
+                                 }
+                             }
+ 
+-                            border.width: 1
++                            border.width: desktop.corner > 0 ? 0 : 1
+                             border.color: isActive
+                                 ? root.windowActiveBorderColor
+                                 : root.windowInactiveBorderColor
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/applets/showdesktop/main.qml
 --- a/applets/showdesktop/main.qml
 +++ b/applets/showdesktop/main.qml
-@@ -138,6 +138,7 @@
+@@ -138,6 +138,8 @@
                  bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
              }
              imagePath: "widgets/tabbar"
-+            enabledBorders: KSvg.FrameSvg.NoBorder // no line at the panel's edge, only a style's fill
++            // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
++            enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
              visible: opacity > 0
              prefix: {
                  let prefix;
+@@ -157,7 +159,7 @@
+                 if (!hasElementPrefix(prefix)) {
+                     prefix = "active-tab";
+                 }
+-                return prefix;
++                return ["open-item", prefix];
+             }
+             opacity: root.activeController.active ? 1 : 0
+ 
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/CompactApplet.qml b/desktoppackage/contents/applet/CompactApplet.qml
 --- a/desktoppackage/contents/applet/CompactApplet.qml
 +++ b/desktoppackage/contents/applet/CompactApplet.qml
-@@ -130,6 +130,7 @@
+@@ -130,6 +130,8 @@
              rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
          }
          imagePath: "widgets/tabbar"
-+        enabledBorders: KSvg.FrameSvg.NoBorder // no line at the panel's edge, only a style's fill
++        // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
++        enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
          visible: opacity > 0
          prefix: {
              let prefix;
+@@ -149,7 +151,7 @@
+             if (!hasElementPrefix(prefix)) {
+                 prefix = "active-tab";
+             }
+-            return prefix;
++            return ["open-item", prefix];
+         }
+         opacity: root.plasmoidItem.expanded ? 1 : 0
+         Behavior on opacity {
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/views/Panel.qml b/desktoppackage/contents/views/Panel.qml
 --- a/desktoppackage/contents/views/Panel.qml
 +++ b/desktoppackage/contents/views/Panel.qml
