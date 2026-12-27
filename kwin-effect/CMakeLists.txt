@@ -32,7 +32,17 @@ endforeach()
 configure_file(liquidglass.qrc.in ${CMAKE_CURRENT_BINARY_DIR}/liquidglass.qrc @ONLY)
 qt_add_resources(resources ${CMAKE_CURRENT_BINARY_DIR}/liquidglass.qrc)
 
-set(effect_sources liquidglass.cpp main.cpp ${resources})
+set(effect_sources
+    glassdraw.cpp
+    glassinput.cpp
+    glassliquid.cpp
+    glassmotion.cpp
+    glassoutline.cpp
+    glasssettings.cpp
+    glasswindows.cpp
+    liquidglass.cpp
+    main.cpp
+    ${resources})
 kconfig_add_kcfg_files(effect_sources liquidglassconfig.kcfgc)
 
 add_library(liquidglass MODULE ${effect_sources})
