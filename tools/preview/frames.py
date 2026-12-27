@@ -5,6 +5,11 @@
 #                                edge) and the first result lines; prints the changes and a summary.
 #                                Expects the light style on a flat wallpaper. With BOTTOMS=1 it also
 #                                prints every change of the bottom edge (how the height animates).
+#   frames.py step OUT SECONDS AREA STEPS [FPS]
+#                                the same, but on the glass's own clock (KWIN_LIQUID_GLASS_CLOCK=step in KWIN_ENV):
+#                                it goes on by exactly one frame before each capture and stands still in between,
+#                                however long that takes. STEPS: a file of lines "AT COMMAND": at AT s of that
+#                                clock COMMAND is run, and what it opens or closes gets SETTLE s (0.6) to do so
 #   frames.py record OUT SECONDS AREA [FPS]
 #                                capture AREA (JSON with x, y, width, height in logical px, as a KWin
 #                                script prints frameGeometry; PAD px are added around it) through
@@ -45,10 +50,9 @@ async def grab(outdir, seconds):
     print(f"{n} frames in {seconds} s")
 
 
-async def record(out, seconds, area, fps):
+def capturer(bus, area):
+    """capture() -> width, height, BGRA rows of `area` with PAD px around it; and that rectangle"""
     from dbus_fast import Message, MessageType, Variant
-    from dbus_fast.aio import MessageBus
-    bus = await MessageBus(negotiate_unix_fd=True).connect()
     g = json.loads(area[area.index("{"):])
     pad = int(os.environ.get("PAD", "24"))
     x, y, w, h = int(g["x"]) - pad, int(g["y"]) - pad, int(g["width"]) + 2 * pad, int(g["height"]) + 2 * pad
@@ -70,6 +74,48 @@ async def record(out, seconds, area, fps):
             data = b"".join(data[i * stride:i * stride + width * 4] for i in range(height))
         return width, height, data
 
+    return capture, (x, y, w, h)
+
+
+def encoder(out, width, height, fps):  # format 6: ARGB32 premultiplied, BGRA in memory (opaque: it's the screen)
+    return subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{width}x{height}",
+         "-r", str(fps), "-i", "-", "-c:v", "libx264rgb", "-qp", "0", "-preset", "ultrafast", out],
+        stdin=subprocess.PIPE)
+
+
+async def step(out, seconds, area, steps, fps):
+    from dbus_fast import Message, MessageType
+    from dbus_fast.aio import MessageBus
+    bus = await MessageBus(negotiate_unix_fd=True).connect()
+    capture, _ = capturer(bus, area)
+    todo = [line.split(None, 1) for line in open(steps) if line.strip() and not line.startswith("#")]
+    todo = [(float(at), command) for at, command in todo]
+    settle = float(os.environ.get("SETTLE", "0.6"))
+    ffmpeg = None
+    for n in range(round(seconds * fps)):
+        while todo and todo[0][0] <= n / fps + 1e-6:
+            subprocess.run(["sh", "-c", todo.pop(0)[1]], stdout=subprocess.DEVNULL)
+            await asyncio.sleep(settle)
+        reply = await bus.call(Message(
+            destination="org.kde.KWin", path="/org/kde/KWin/LiquidGlass", interface="org.kde.KWin.LiquidGlass",
+            member="Advance", signature="d", body=[1000 / fps]))
+        if reply.message_type == MessageType.ERROR:
+            sys.exit(f"the glass's clock didn't go on: {reply.error_name} {reply.body}")
+        width, height, data = await capture()
+        if ffmpeg is None:
+            ffmpeg = encoder(out, width, height, fps)
+        ffmpeg.stdin.write(data)
+    ffmpeg.stdin.close()
+    ffmpeg.wait()
+    print(f"{round(seconds * fps)} frames, {1000 / fps:.2f} ms of the glass's clock each")
+
+
+async def record(out, seconds, area, fps):
+    from dbus_fast.aio import MessageBus
+    bus = await MessageBus(negotiate_unix_fd=True).connect()
+    capture, (x, y, w, h) = capturer(bus, area)
+
     # A steady clock of ticks: each capture is the screen as KWin has it at that tick (KWin renders it at
     # once, with the clients' latest buffers). One that comes in late also stands for the ticks it missed,
     # so the video keeps real time.
@@ -80,11 +126,8 @@ async def record(out, seconds, area, fps):
         if delay > 0:
             await asyncio.sleep(delay)
         width, height, data = await capture()
-        if ffmpeg is None:  # format 6: ARGB32 premultiplied, BGRA in memory (opaque: it's the screen)
-            ffmpeg = subprocess.Popen(
-                ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{width}x{height}",
-                 "-r", str(fps), "-i", "-", "-c:v", "libx264rgb", "-qp", "0", "-preset", "ultrafast", out],
-                stdin=subprocess.PIPE)
+        if ffmpeg is None:
+            ffmpeg = encoder(out, width, height, fps)
         upto = min(total, int((time.monotonic() - t0) * fps) + 1)
         late += max(0, upto - n - 1)
         for _ in range(max(1, upto - n)):
@@ -151,6 +194,8 @@ def track(outdir):
 if __name__ == "__main__":
     if sys.argv[1] == "grab":
         asyncio.run(grab(sys.argv[2], float(sys.argv[3])))
+    elif sys.argv[1] == "step":
+        asyncio.run(step(sys.argv[2], float(sys.argv[3]), sys.argv[4], sys.argv[5], int(sys.argv[6]) if len(sys.argv) > 6 else 60))
     elif sys.argv[1] == "record":
         asyncio.run(record(sys.argv[2], float(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 60))
     else:

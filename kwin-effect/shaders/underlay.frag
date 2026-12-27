@@ -37,13 +37,12 @@ vec2 hash22(vec2 p)
     return fract((p3.xx + p3.yz) * p3.zy);
 }
 
-// a rainbow: w 0 (red) .. 1 (violet)
+// a rainbow: w 0 (red) .. 1 (violet, and on through purple to red again: the colours drift round it)
 vec3 spectral(float w)
 {
-    vec3 x = 3.2 * (w - vec3(0.18, 0.48, 0.78));
-    vec3 c = max(1.0 - x * x, 0.0);
-    c.r += 0.35 * max(1.0 - 10.0 * (w - 1.0) * (w - 1.0), 0.0); // violet has some red
-    return c;
+    vec3 x = w - vec3(0.18, 0.48, 0.78);
+    x = 3.2 * (x - round(x));
+    return max(1.0 - x * x, 0.0);
 }
 
 void main(void)

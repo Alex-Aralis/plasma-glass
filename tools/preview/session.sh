@@ -19,6 +19,9 @@
 #                              shots/before.png just before
 # Any mode: INDEXING="DELAY DURATION" starts a stand-in search service (fake-indexer.py) that reports
 # indexing progress for DURATION seconds after DELAY.
+# Any but settings and dialog: STEPS=file records STEPS_AREA (JSON; else the window, or the panel) for SECONDS_CAPTURED on the
+#                              glass's own clock (frames.py step) into record.mkv, once it's all set up, instead of
+#                              what that mode does then
 MODE="$1"; shift
 SOCK="$PREVIEW_SOCK"  # chosen by run_session, which also points the bus's services at it
 export XDG_CONFIG_HOME="$WORK/cfg"
@@ -70,6 +73,10 @@ if [ -n "${INDEXING:-}" ]; then
     "$TOOL_PYTHON" -I "$HERE/fake-indexer.py" $INDEXING >"$WORK/indexer.log" 2>&1 &
     sleep 0.5
 fi
+
+stepped() {  # stepped AREA: what STEPS says, recorded
+    "$TOOL_PYTHON" -I "$HERE/frames.py" step "$WORK/record.mkv" "$SECONDS_CAPTURED" "AREA ${STEPS_AREA:-$1}" "$STEPS" >"$WORK/grab.log" 2>&1
+}
 
 case "$MODE" in
     krunner)
@@ -177,9 +184,13 @@ JS
             qdbus6 org.kde.krunner /App org.kde.krunner.App.query "$1"
             sleep 2  # the results change or fold away
         fi
-        "$TOOL_PYTHON" -I "$HERE/frames.py" record "$WORK/record.mkv" "${SECONDS_CAPTURED:-6}" \
-            "$(grep KRUNNER "$WORK/kwin.log" | tail -1)" >"$WORK/grab.log" 2>&1 &
-        REC=$!
+        if [ -n "${STEPS:-}" ]; then
+            stepped "$(grep KRUNNER "$WORK/kwin.log" | tail -1 | sed 's/.*KRUNNER//')"
+        else
+            "$TOOL_PYTHON" -I "$HERE/frames.py" record "$WORK/record.mkv" "${SECONDS_CAPTURED:-6}" \
+                "$(grep KRUNNER "$WORK/kwin.log" | tail -1)" >"$WORK/grab.log" 2>&1 &
+            REC=$!
+        fi
         if [ -n "${QUERY2:-}" ]; then
             sleep "${QUERY2_AT:-2}"; qdbus6 org.kde.krunner /App org.kde.krunner.App.query "$QUERY2"
         fi
@@ -189,7 +200,7 @@ JS
             sleep "$(awk "BEGIN{print $at - $last}")"; last=$at
             qdbus6 org.kde.krunner /App org.kde.krunner.App.toggleDisplay
         done
-        wait $REC
+        [ -z "${REC:-}" ] || wait "$REC"
         ;;
     settings)
         # SYSTEMSETTINGS_ENV: its environment, e.g. QT_PLUGIN_PATH=$(tools/patch-dev.sh kcm-keys) to load a
@@ -219,7 +230,9 @@ JS
         for _ in $(seq 100); do qdbus6 org.kde.plasmashell >/dev/null 2>&1 && break; sleep 0.1; done
         sleep 6  # panel, tray and the popups plasmashell preloads
         spectacle -b -n -f -o "$WORK/shots/bg.png" >/dev/null 2>&1
-        if [ "$1" = notify ] && [ -n "${SECONDS_CAPTURED:-}" ]; then
+        if [ -n "${STEPS:-}" ]; then
+            stepped
+        elif [ "$1" = notify ] && [ -n "${SECONDS_CAPTURED:-}" ]; then
             # recorded: three come one after the other (APART seconds; 0: all at once), then the first goes and the others move down
             # (with frames.py's 24 px around it, to the screen's corner: glass that reaches out of it is drawn unblurred)
             area=$(awk "BEGIN{printf \"POPUPS {\\\"x\\\": %d, \\\"y\\\": %d, \\\"width\\\": 481, \\\"height\\\": 617}\", $WIDTH / $SCALE - 504, $HEIGHT / $SCALE - 640}")
@@ -260,12 +273,13 @@ JS
             dock) maximize true; sleep 2 ;;
             record) if [ "${DOCK:-0}" = 1 ] && { [ -n "${CLICK_INPUT:-}" ] || [ -z "${POPUP_AT:-}" ]; }; then maximize true; sleep 2; fi ;;
         esac
-        if [ -n "${POPUP_ID:-}" ] && [ -z "${POPUP_AT:-}" ]; then  # panel.sh's POPUP
+        if [ -n "${POPUP_ID:-}" ] && [ -z "${POPUP_AT:-}${STEPS:-}" ]; then  # panel.sh's POPUP
             qdbus6 org.kde.kglobalaccel /component/plasmashell org.kde.kglobalaccel.Component.invokeShortcut \
                 "activate widget $POPUP_ID" || echo "could not open widget $POPUP_ID" >&2
             sleep 2
         fi
-        case "$1" in
+        case "${STEPS:+steps}$1" in
+            steps*) stepped "$PANEL_AREA" ;;
             record)
                 "$TOOL_PYTHON" -I "$HERE/frames.py" record "$WORK/record.mkv" "$SECONDS_CAPTURED" "PANEL $PANEL_AREA" \
                     >"$WORK/grab.log" 2>&1 &
