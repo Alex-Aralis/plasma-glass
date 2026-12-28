@@ -38,8 +38,8 @@ notification cruft trimmed.
   comes down from the screen's top edge into the upper third, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
   dark glass, that's dimmed. In the power-saver profile the glass moves less. System Settings, Info Center and Plasma's own
   settings windows (a widget's, the panel's, the desktop's) are sheets of the same glass, title bar and all, and so are the
-  menus they and Plasma open. System Settings' sidebar is parts of that glass, as a notification's buttons are: the search
-  field and the rows reach its edges, and light up under the pointer.
+  menus they and Plasma open. Their lists and menus are parts of that glass, as a notification's buttons are: rows and
+  the search field reach the edges and light up under the pointer, and scroll bars are just a handle.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
   compact section headers and has no help, settings, pin or clear buttons. Files show where they are on
@@ -149,7 +149,7 @@ Both scripts are safe to re-run. `./install.sh --help` lists options for skippin
 | `~/.local/share/plasma/look-and-feel/plasma-glass.liquid-glass{,-light,-dark-frost}/`, `kdeglobals` `[KDE] DefaultDarkLookAndFeel`, `DefaultLightLookAndFeel` | the Liquid Glass global themes, and KDE's default dark and light ones |
 | `krunnerrc`, `kdeglobals`, `kglobalshortcutsrc` | settings from [`desktop/plasma-settings.sh`](desktop/plasma-settings.sh) |
 | `~/.local/share/icons/hicolor/scalable/places/plasmaglass-app-grid-symbolic.svg`, the start menu's `icon` in `plasma-org.kde.plasma.desktop-appletsrc` | the start menu's app grid, and the settings script putting it on the button |
-| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings}/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, beside kde-fixes' |
+| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings}/`, `/etc/portage/patches/kde-frameworks/qqc2-desktop-style/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, `qqc2-desktop-style-glass-lists.patch`, beside kde-fixes' |
 | `/usr/lib64/qt6/plugins/kwin/effects/plugins/liquidglass.so`, `/usr/local/lib64/plasma-glass/`, `/usr/local/share/plasma-glass/`, `/etc/portage/env/kde-plasma/kwin` | the Liquid Glass effect: KWin's link to the build in use, the build, its source and tool (for Portage's hook), the hook (root) |
 | `kwinrc` `[Plugins] blurEnabled`, `liquidglassEnabled`; `~/.local/bin/plasma-glass-reload-kwin` | the effect in place of the built-in blur; swaps a new build into the running KWin |
 
@@ -300,8 +300,8 @@ KWin's environment still overrides the glass for experiments (`KWIN_LIQUID_GLASS
 
 ## Patches
 
-The patches were made against Plasma 6.7.6. Portage re-applies them whenever plasma-workspace, milou,
-kwin or plasma-desktop is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
+The patches were made against Plasma 6.7.6 and KDE Frameworks 6.33.0. Portage re-applies them whenever plasma-workspace, milou,
+kwin, plasma-desktop, systemsettings or qqc2-desktop-style is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
 future version changes the patched lines, that build stops at the patch step until the patch is
 refreshed.
 
@@ -382,9 +382,15 @@ refreshed.
   as an argument (`systemsettings kcm_kwinoptions --args focus`; also `titlebar-actions`, `window-actions`,
   `movement`, `advanced`), also when it's already open, so settings search lands on the option's tab
 - `systemsettings-glass-sidebar.patch` (kde-plasma/systemsettings, which Info Center is too): while settings windows are glass
-  (a Liquid Glass style, and `[Windows] enabled`), the sidebar is parts of it, as a notification's buttons are. The search field,
-  the menu button and the rows have no frames of their own and reach the window's edges; they're lit under the pointer, more so
-  the page that's open, and so are the rows of the menu, with hairlines between them. Otherwise it's as KDE has it
+  (a Liquid Glass style, and `[Windows] enabled`), the sidebar is parts of it, as a notification's buttons are. The search field
+  and the rows have no frames of their own and reach the window's edges; they're lit under the pointer, more so the page that's
+  open. The menu's button is in the search field, over the rows' arrows, and gives its place to the clear button while there's a
+  search. The menus and the lists of older pages (File Associations, Font Management) are drawn the same way (`GlassStyle`), with
+  a scroll bar that's only a handle. Otherwise it's all as KDE has it
+- `qqc2-desktop-style-glass-lists.patch` (kde-frameworks/qqc2-desktop-style, which draws the controls of KDE's QML programs): in
+  a settings window that's glass, the rows of lists, dropdowns and menus are lit from edge to edge instead of framed in the
+  highlight colour, and a scroll bar is a handle without a track or a line, under which the rows go on. Plasma's own settings
+  windows have it too. Other programs, and all of them without the glass, look as before
 - `plasma-desktop-tweaks.patch` (kde-plasma/plasma-desktop; `plasma-desktop-shortcut-search.patch` until
   2026-10-22)
   - the panel: a floating panel that docks (a window touches it) keeps its popups floating, a gap from the

@@ -210,11 +210,17 @@ JS
         # shellcheck disable=SC2086
         env ${SYSTEMSETTINGS_ENV:-} systemsettings "$1" ${2:+--args "$2"} >"$WORK/app.log" 2>&1 &
         sleep 2
-        # the size it opens at with no saved one is cramped: 1240x760 logical px, centred
+        # the size it opens at with no saved one is cramped: 1240x760 logical px, centred (when it appears, if it's slow: a click
+        # meant for it would land on the wallpaper, and raise that over it)
         cat >"$WORK/size.js" <<JS
-for (const w of workspace.windowList())
-    if (String(w.resourceClass).indexOf("systemsettings") >= 0)
-        w.frameGeometry = {x: ($WIDTH / $SCALE - 1240) / 2, y: ($HEIGHT / $SCALE - 760) / 2, width: 1240, height: 760};
+let done = false;
+function size(w) {
+    if (done || !w.normalWindow || String(w.resourceClass).indexOf("systemsettings") < 0) return;
+    done = true;
+    w.frameGeometry = {x: ($WIDTH / $SCALE - 1240) / 2, y: ($HEIGHT / $SCALE - 760) / 2, width: 1240, height: 760};
+}
+workspace.windowList().forEach(size);
+workspace.windowAdded.connect(size);
 JS
         case "${WINDOW:-}" in
             maximized) sed 's/w.frameGeometry = .*/w.setMaximize(true, true);/' "$WORK/size.js" >"$WORK/size2.js" && mv "$WORK/size2.js" "$WORK/size.js" ;;
@@ -257,6 +263,9 @@ JS
         elif [ "$1" = notify ]; then  # the sample notifications from desktop/test-notifications.sh
             sh "$HERE/../../desktop/test-notifications.sh" all
             sleep 3
+        elif [ "$1" = config ]; then  # (the only one a script can open)
+            qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops()[0].showConfigurationInterface()" >&2
+            sleep 4
         else
             qdbus6 org.kde.kglobalaccel /component/plasmashell org.kde.kglobalaccel.Component.invokeShortcut "$1" \
                 || echo "could not invoke '$1'" >&2

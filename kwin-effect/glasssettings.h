@@ -160,7 +160,7 @@ public:
     };
     Sheets sheets;
     QList<QVector3D> papers; // the scheme's backgrounds (0..1), at most s_mostPapers
-    static constexpr int s_mostPapers = 16;
+    static constexpr int s_mostPapers = 20;
     /// whether a window of this class (resource name and class, as KWin has it) is one of them
     bool isSheet(const QString &windowClass) const;
 

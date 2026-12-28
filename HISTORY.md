@@ -8,6 +8,33 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-28: every list and menu in settings windows, without a scroll bar's track
+
+The user, with a picture of the Accessibility page (its list in blue rounded frames, beside it the scroll bar's column) and one
+of the menu button with its tooltip: "okay, let's remove the track from the slider bar and fix all the nested menus. also don't
+like how this burger is positioned, either remove it or fit it somewhere more natural."
+
+- **"The nested menus"** were taken as the lists inside the pages, and with them the dropdowns and menus: all look like the
+  sidebar now, lit from edge to edge with the same 10 and 18 %. They're drawn by qqc2-desktop-style, so that has a patch of its
+  own (`GlassParts`: only in programs whose windows are glass, in Plasma only in its settings windows). The pages from Qt
+  Widgets (File Associations, Font Management) go by the program's style: `GlassStyle`, which took over from `GlassMenuStyle`.
+- **The scroll bar** is a handle, 5 px wide and 8 under the pointer, in 12 px at the side. The column it stood in was the
+  line beside it and the rows ending there. The rows go on under it now: the view doesn't cut them off any more, the scroll view
+  does (`glassGutter`). Laying it over the list instead would have put it on the switches and arrows at the rows' ends.
+- **The burger** is in the search field's end, in line with the rows' arrows, and gives way to the clear button. Removing it would
+  have taken "Highlight Changed Settings" and the bug report with it, which are nowhere else. On a page's own list
+  (Keyboard, Colors & Themes) there's only "Back".
+- A `ScrollView` asked for its `contentItem` too early makes an empty Flickable, and the page's own list never shows; a `Binding`
+  put into it as a child becomes what it scrolls. Hence `Component.onCompleted` and `data:`.
+- `Kirigami.Theme.highlightedTextColor` set on a row doesn't reach what's in it while the row inherits its theme. White on light
+  grey with BreezeLight; with a dark scheme both are white, and it went unnoticed until the light one was looked at. A selected
+  row has a theme of its own now.
+- With `[Windows] enabled=false` System Settings crashed at first: a `KConfigGroup` of a `KConfig` that was gone. It also ran by
+  luck with the glass on. Without the glass the pictures are the same as with the stock style, within 1 of 255.
+- The page's own background under a lit row makes four more papers (20). The shader stops at the first that fits.
+- Some previews showed no row lit, or nothing at all: with three at once, System Settings took longer than the 2 s after which
+  `session.sh` sized its window, and a click beside the small one raised the wallpaper over it. It's sized when it comes now.
+
 ## 2026-12-28: System Settings' sidebar, and a notification's buttons
 
 The user, with a picture of System Settings' top left corner, the search field's frame circled: "I dislike how close these two

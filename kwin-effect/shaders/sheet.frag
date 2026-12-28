@@ -16,7 +16,7 @@ uniform sampler2D windowUnit;
 uniform mat4 windowMatrix; // from 0..1 across the window with its shadow to texture coordinates
 uniform vec4 area;         // the window with its shadow: top left here, and its size in the texture (px)
 uniform vec2 zoom;         // how big it's drawn (KWin scales a window as it opens and closes)
-uniform vec3 papers[16];
+uniform vec3 papers[20];
 uniform int paperCount;
 uniform float tint;        // how opaque paper is
 uniform vec4 lines;        // as in window.frag: the hairline: how bright and how wide (px); the glow: how bright, how deep
@@ -50,6 +50,9 @@ float offPaper(vec3 color, bool dimmed)
     for (int i = 0; i < paperCount; ++i) {
         float dim = dimmed ? clamp(dot(color, papers[i]) / max(dot(papers[i], papers[i]), 1e-4), s_dimmest, 1.0) : 1.0;
         off = min(off, apart(color, papers[i] * dim));
+        if (off <= s_same) {
+            break; // (most of a window is one of the first few)
+        }
     }
     return off;
 }

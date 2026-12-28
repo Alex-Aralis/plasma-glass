@@ -1,7 +1,16 @@
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/CMakeLists.txt b/app/CMakeLists.txt
 --- a/app/CMakeLists.txt
 +++ b/app/CMakeLists.txt
-@@ -26,6 +26,7 @@
+@@ -12,6 +12,8 @@
+     SidebarMode.h
+     ExternalAppModule.cpp
+     ExternalAppModule.h
++    GlassStyle.cpp
++    GlassStyle.h
+     kcmmetadatahelpers.h
+     MenuItem.cpp
+     MenuItem.h
+@@ -26,6 +28,7 @@
  ecm_target_qml_sources(systemsettings SOURCES
      qml/CategoriesPage.qml
      qml/CategoryItem.qml
@@ -9,91 +18,206 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/CMakeLists.txt b/app/CMakeL
      qml/HamburgerMenuButton.qml
      qml/IntroPage.qml
      qml/Main.qml
-diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.cpp b/app/SidebarMode.cpp
---- a/app/SidebarMode.cpp
-+++ b/app/SidebarMode.cpp
-@@ -29,6 +29,9 @@
- #include <QHBoxLayout>
- #include <QLabel>
- #include <QMenu>
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/GlassStyle.cpp b/app/GlassStyle.cpp
+--- a/app/GlassStyle.cpp
++++ b/app/GlassStyle.cpp
+@@ -0,0 +1,138 @@
++/*
++   SPDX-License-Identifier: LGPL-2.0-only
++*/
++
++#include "GlassStyle.h"
++
++#include <KConfig>
++#include <KConfigGroup>
++
++#include <QMenu>
 +#include <QPainter>
-+#include <QProxyStyle>
-+#include <QStyleOptionMenuItem>
- #include <QQmlContext>
- #include <QQmlEngine>
- #include <QQuickItem>
-@@ -260,6 +263,49 @@
-     return action ? action->icon().name() : QString();
- }
- 
-+// A menu's rows as the sidebar's (qml/GlassPart.qml): from edge to edge, no frames, a hairline between them
-+class GlassMenuStyle : public QProxyStyle
++#include <QStyleOption>
++
++// How much of the text's colour a lit row has: the effect keeps just these two as glass (GlassSettings::readColors(), s_lit)
++static constexpr double s_lit = 0.1, s_on = 0.18;
++static constexpr double s_line = 0.15;
++static constexpr int s_side = 6, s_above = 3; // what a menu's row has around Breeze's own (px)
++static constexpr int s_scrollBar = 12; // as wide as the QML pages'
++
++bool GlassStyle::wanted()
 +{
++    static const bool wanted = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"))
++        && KConfig(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals).group(QStringLiteral("Windows")).readEntry("enabled", true);
++    return wanted;
++}
++
++static QColor ink(const QStyleOption *option, double share)
++{
++    QColor text = option->palette.color(QPalette::WindowText);
++    text.setAlpha(qRound(share * 255));
++    return text;
++}
++
++int GlassStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
++{
++    switch (metric) {
++    case PM_MenuHMargin:
++    case PM_MenuVMargin:
++        return 0;
++    case PM_ScrollBarExtent:
++        return s_scrollBar;
++    default:
++        return QProxyStyle::pixelMetric(metric, option, widget);
++    }
++}
++
++int GlassStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const
++{
++    // a tree's rows are lit from its edge, not from after their arrows
++    return hint == SH_ItemView_ShowDecorationSelected ? 1 : QProxyStyle::styleHint(hint, option, widget, returnData);
++}
++
++QSize GlassStyle::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
++{
++    const QSize own = QProxyStyle::sizeFromContents(type, option, size, widget);
++    const auto row = type == CT_MenuItem ? qstyleoption_cast<const QStyleOptionMenuItem *>(option) : nullptr;
++    return row && row->menuItemType != QStyleOptionMenuItem::Separator ? own + QSize(2 * s_side, 2 * s_above) : own;
++}
++
++void GlassStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && (element == PE_PanelItemViewRow || element == PE_IndicatorBranch)) {
++        // a tree's arrows and what's behind them, without the highlight's colour
++        QStyleOptionViewItem plain(*item);
++        plain.state &= ~(State_Selected | State_MouseOver);
++        QProxyStyle::drawPrimitive(element, &plain, painter, widget);
++    } else if (element != PE_PanelItemViewItem) {
++        QProxyStyle::drawPrimitive(element, option, painter, widget);
++    }
++    if (element != PE_PanelItemViewItem && element != PE_PanelItemViewRow) {
++        return;
++    }
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
++        element == PE_PanelItemViewItem && item && item->backgroundBrush.style() != Qt::NoBrush) {
++        painter->fillRect(option->rect, item->backgroundBrush);
++    }
++    if (option->state & State_Enabled && option->state & (State_Selected | State_MouseOver)) {
++        painter->fillRect(option->rect, ink(option, option->state & State_Selected ? s_on : s_lit));
++    }
++}
++
++void GlassStyle::drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); element == CE_ItemViewItem && item) {
++        // its text and icon as if it weren't selected, which is for the highlight's colour
++        QStyleOptionViewItem plain(*item);
++        proxy()->drawPrimitive(PE_PanelItemViewItem, item, painter, widget);
++        plain.state &= ~(State_Selected | State_MouseOver | (plain.state & State_Selected ? State_HasFocus : State_None));
++        plain.backgroundBrush = Qt::NoBrush;
++        QProxyStyle::drawControl(element, &plain, painter, widget);
++        return;
++    }
++    const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
++    if (element != CE_MenuItem || !row || row->menuItemType == QStyleOptionMenuItem::Separator) {
++        QProxyStyle::drawControl(element, option, painter, widget);
++        return;
++    }
++    if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
++        painter->fillRect(row->rect, ink(row, row->state & State_Sunken ? s_on : s_lit));
++    }
++    if (widget && widget->property("glassLines").toBool() && row->rect.top() > 0) { // (showActionMenu())
++        painter->fillRect(QRect(row->rect.left(), row->rect.top(), row->rect.width(), 1), ink(row, s_line));
++    }
++    QStyleOptionMenuItem plain(*row);
++    plain.state &= ~(State_Selected | State_Sunken);
++    plain.rect.adjust(s_side, s_above, -s_side, -s_above);
++    QProxyStyle::drawControl(element, &plain, painter, widget);
++}
++
++void GlassStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const
++{
++    const auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
++    if (control != CC_ScrollBar || !bar) {
++        QProxyStyle::drawComplexControl(control, option, painter, widget);
++        return;
++    }
++    // just the handle, without a track or a line beside it
++    if (bar->maximum <= bar->minimum) {
++        return;
++    }
++    const bool pressed = bar->state & State_Sunken && bar->activeSubControls & SC_ScrollBarSlider;
++    const bool hovered = bar->state & State_MouseOver;
++    const double thickness = pressed || hovered ? 8 : 5;
++    QRectF handle = proxy()->subControlRect(CC_ScrollBar, bar, SC_ScrollBarSlider, widget);
++    if (bar->orientation == Qt::Horizontal) {
++        handle = QRectF(handle.x(), bar->rect.center().y() + 0.5 - thickness / 2, handle.width(), thickness);
++    } else {
++        handle = QRectF(bar->rect.center().x() + 0.5 - thickness / 2, handle.y(), thickness, handle.height());
++    }
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setPen(Qt::NoPen);
++    painter->setBrush(ink(bar, pressed ? 0.6 : hovered ? 0.45 : 0.3));
++    painter->drawRoundedRect(handle, thickness / 2, thickness / 2);
++    painter->restore();
++}
++
++#include "moc_GlassStyle.cpp"
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/GlassStyle.h b/app/GlassStyle.h
+--- a/app/GlassStyle.h
++++ b/app/GlassStyle.h
+@@ -0,0 +1,28 @@
++/*
++   plasma-glass: the application's style while its windows are Liquid Glass. Lists, menus and scroll bars of widgets (the
++   menu, and pages that aren't QML) look like parts of the glass, as the sidebar's rows do (qml/GlassPart.qml), and as those
++   of QML pages do in our patch to qqc2-desktop-style.
++
++   SPDX-License-Identifier: LGPL-2.0-only
++*/
++
++#pragma once
++
++#include <QProxyStyle>
++
++class GlassStyle : public QProxyStyle
++{
++    Q_OBJECT
 +public:
 +    using QProxyStyle::QProxyStyle;
 +
-+    static constexpr int s_side = 6, s_above = 3; // what a row has around Breeze's own (px)
++    // As the Liquid Glass effect has it (GlassSettings), when this was started
++    static bool wanted();
 +
-+    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
-+    {
-+        return metric == PM_MenuHMargin || metric == PM_MenuVMargin ? 0 : QProxyStyle::pixelMetric(metric, option, widget);
-+    }
-+
-+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
-+    {
-+        const QSize own = QProxyStyle::sizeFromContents(type, option, size, widget);
-+        return type == CT_MenuItem ? own + QSize(2 * s_side, 2 * s_above) : own;
-+    }
-+
-+    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
-+    {
-+        const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
-+        if (element != CE_MenuItem || !row) {
-+            QProxyStyle::drawControl(element, option, painter, widget);
-+            return;
-+        }
-+        QStyleOptionMenuItem plain(*row);
-+        const QColor text = row->palette.color(QPalette::WindowText);
-+        const auto fill = [&](const QRect &rect, double share) {
-+            painter->fillRect(rect, QColor(text.red(), text.green(), text.blue(), qRound(share * 255)));
-+        };
-+        if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
-+            fill(row->rect, row->state & State_Sunken ? 0.18 : 0.1);
-+        }
-+        if (row->rect.top() > 0) {
-+            fill(QRect(row->rect.left(), row->rect.top(), row->rect.width(), 1), 0.15);
-+        }
-+        plain.state &= ~(State_Selected | State_Sunken);
-+        plain.rect.adjust(s_side, s_above, -s_side, -s_above);
-+        QProxyStyle::drawControl(element, &plain, painter, widget);
-+    }
++    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override;
++    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const override;
++    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override;
++    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
++    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
++    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const override;
 +};
-+
- void SidebarMode::showActionMenu(const QPoint &position)
- {
-     auto menu = new QMenu();
-@@ -271,6 +317,11 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.cpp b/app/SidebarMode.cpp
+--- a/app/SidebarMode.cpp
++++ b/app/SidebarMode.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "SidebarMode.h"
+ 
++#include "GlassStyle.h"
+ #include "MenuItem.h"
+ #include "MenuModel.h"
+ #include "MenuProxyModel.h"
+@@ -271,6 +272,7 @@
      // but at that time the underlying surface has already been created where setting this
      // flag makes no difference anymore (Bug 385311)
      menu->setAttribute(Qt::WA_TranslucentBackground);
-+    if (glass()) {
-+        auto style = new GlassMenuStyle;
-+        style->setParent(menu);
-+        menu->setStyle(style);
-+    }
++    menu->setProperty("glassLines", true); // plasma-glass: a hairline between its rows (GlassStyle)
  
      const QStringList actionList{QStringLiteral("highlight_changes"),
                                   QStringLiteral("show_irrelevant_modules"),
-@@ -504,6 +555,14 @@
+@@ -504,6 +506,11 @@
      return d->moduleView->headerHeight();
  }
  
-+// plasma-glass: as the Liquid Glass effect has it (GlassSettings), when this was started
 +bool SidebarMode::glass() const
 +{
-+    static const bool glass = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"))
-+        && KConfig(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals).group(QStringLiteral("Windows")).readEntry("enabled", true);
-+    return glass;
++    return GlassStyle::wanted();
 +}
 +
  qreal SidebarMode::devicePixelRatio() const
@@ -119,6 +243,38 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.h b/app/Sidebar
  
      bool defaultsIndicatorsVisible() const;
      void toggleDefaultsIndicatorsVisibility();
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/main.cpp b/app/main.cpp
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -11,6 +11,8 @@
+ #include <KCrash>
+ #include <QApplication>
+ #include <QCommandLineParser>
++#include <QStyle>
++#include <QStyleFactory>
+ #include <QSurfaceFormat>
+ 
+ #include <KDBusService>
+@@ -19,6 +21,7 @@
+ #include <KWindowSystem>
+ #include <iostream>
+ 
++#include "GlassStyle.h"
+ #include "SettingsBase.h"
+ #include "kcmmetadatahelpers.h"
+ 
+@@ -53,6 +56,11 @@
+     // The ki18n application domain must be set before we make any i18n() calls.
+     KLocalizedString::setApplicationDomain(QByteArrayLiteral("systemsettings"));
+ 
++    // plasma-glass
++    if (GlassStyle::wanted()) {
++        QApplication::setStyle(new GlassStyle(QStyleFactory::create(QApplication::style()->name())));
++    }
++
+     KAboutData aboutData;
+ 
+     if (mode == SidebarMode::InfoCenter) {
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/app/qml/CategoriesPage.qml
 --- a/app/qml/CategoriesPage.qml
 +++ b/app/qml/CategoriesPage.qml
@@ -144,7 +300,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
  
              Keys.onDownPressed: event => {
                  categoryView.currentIndex = 0;
-@@ -50,6 +56,23 @@
+@@ -50,6 +56,31 @@
  
                  focus: !Kirigami.InputMethod.willShowOnActive
                  Layout.fillWidth: true
@@ -154,7 +310,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
 +                Component {
 +                    id: glassPart
 +                    GlassPart {
-+                        lit: searchField.hovered || searchField.activeFocus
++                        lit: searchField.hovered || searchField.activeFocus || hamburgerMenuButton.hovered
 +                    }
 +                }
 +                Component.onCompleted: {
@@ -163,11 +319,39 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
 +                    }
 +                }
 +                Layout.fillHeight: systemsettings.glass
++                // where the middle of the rows' arrows is, from the right (CategoryItem.qml)
++                readonly property real arrowsAt: pageHeader.width - categoryView.width + Kirigami.Units.largeSpacing + Kirigami.Units.iconSizes.small / 2
++                Binding {
++                    when: systemsettings.glass
++                    target: searchField._rightActionsRow
++                    property: "anchors.rightMargin"
++                    value: searchField.arrowsAt - searchField._rightActionsRow.width / 2
++                }
 +                Binding on leftPadding { when: systemsettings.glass; value: Kirigami.Units.iconSizes.sizeForLabels + Kirigami.Units.largeSpacing * 3 }
 +                Binding on Kirigami.Theme.inherit { when: systemsettings.glass; value: true }
                  onTextChanged: {
                      systemsettings.searchModel.filterRegExp = text;
                  }
+@@ -72,6 +103,19 @@
+             HamburgerMenuButton {
+                 id: hamburgerMenuButton
+ 
++                // plasma-glass: it's in the search field, above the rows' arrows, till there's a search to clear. It
++                // had a part of its own beside the field, over the scroll bar, which went with nothing below it
++                Component.onCompleted: {
++                    if (systemsettings.glass) {
++                        parent = searchField;
++                        anchors.right = searchField.right;
++                        anchors.rightMargin = Qt.binding(() => searchField.arrowsAt - width / 2);
++                        height = Qt.binding(() => searchField.height);
++                        width = Kirigami.Units.gridUnit * 2;
++                        visible = Qt.binding(() => searchField.text.length === 0);
++                    }
++                }
++
+                 KeyNavigation.left: searchField
+ 
+                 KeyNavigation.down: categoryView
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/qml/CategoryItem.qml
 --- a/app/qml/CategoryItem.qml
 +++ b/app/qml/CategoryItem.qml
@@ -180,7 +364,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/
      property bool isSearching: false
      property real leadingPadding: 0
      required property bool showDefaultIndicator
-@@ -20,6 +20,28 @@
+@@ -20,6 +20,29 @@
  
      width: ListView.view?.width ?? 0
  
@@ -198,7 +382,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/
 +        }
 +    }
 +    Binding on leftInset { when: systemsettings.glass; value: 0 }
-+    Binding on rightInset { when: systemsettings.glass; value: 0 }
++    // (on under the scroll bar: our patch to qqc2-desktop-style, whose ScrollView.qml has glassGutter)
++    Binding on rightInset { when: systemsettings.glass; value: -(delegate.ListView.view?.parent?.glassGutter ?? 0) }
 +    Binding on topInset { when: systemsettings.glass; value: 0 }
 +    Binding on bottomInset { when: systemsettings.glass; value: 0 }
 +    Binding on topPadding { when: systemsettings.glass; value: Kirigami.Units.mediumSpacing + 1 }
@@ -209,6 +394,15 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/
      Accessible.name: text
      Accessible.onPressAction: clicked()
  
+@@ -85,7 +108,7 @@
+             Layout.fillHeight: true
+             Layout.topMargin: -delegate.topPadding + delegate.topInset
+             Layout.bottomMargin: -delegate.bottomPadding + delegate.bottomInset
+-            Layout.rightMargin: -delegate.rightPadding + delegate.rightInset
++            Layout.rightMargin: -delegate.rightPadding + Math.max(0, delegate.rightInset)
+ 
+             enabled: delegate.auxiliaryAction?.enabled ?? false
+             visible: status === Loader.Ready
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/GlassPart.qml b/app/qml/GlassPart.qml
 --- a/app/qml/GlassPart.qml
 +++ b/app/qml/GlassPart.qml
@@ -240,7 +434,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/GlassPart.qml b/app/qml
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/HamburgerMenuButton.qml b/app/qml/HamburgerMenuButton.qml
 --- a/app/qml/HamburgerMenuButton.qml
 +++ b/app/qml/HamburgerMenuButton.qml
-@@ -7,12 +7,50 @@
+@@ -7,12 +7,39 @@
  
  import QtQuick 2.15
  import QtQuick.Controls 2.15 as QQC2
@@ -253,30 +447,17 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/HamburgerMenuButton.qml
  QQC2.ToolButton {
 +    id: button
 +
-+    // plasma-glass: a part of the sidebar's header, as high as that (GlassPart.qml), a hairline before it
++    // plasma-glass: just its icon, at the end of the search field (CategoriesPage.qml)
 +    Component {
 +        id: glassPart
-+        GlassPart {
-+            lit: button.hovered || button.visualFocus
-+            on: button.down || button.checked
-+
-+            Rectangle {
-+                anchors {
-+                    top: parent.top
-+                    bottom: parent.bottom
-+                    left: parent.left
-+                }
-+                width: 1
-+                color: Kirigami.Theme.textColor
-+                opacity: 0.15
-+            }
-+
++        Item {
 +            // (the style's own background draws it otherwise)
 +            Kirigami.Icon {
 +                anchors.centerIn: parent
-+                width: Kirigami.Units.iconSizes.smallMedium
++                width: Kirigami.Units.iconSizes.small
 +                height: width
 +                source: button.icon.name
++                opacity: button.hovered || button.visualFocus || button.down || button.checked ? 1 : 0.7
 +            }
 +        }
 +    }
@@ -285,8 +466,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/HamburgerMenuButton.qml
 +            background = glassPart.createObject(button);
 +        }
 +    }
-+    Binding on Layout.fillHeight { when: systemsettings.glass; value: true }
-+    Binding on Layout.preferredWidth { when: systemsettings.glass; value: button.height }
++    HoverHandler {
++        enabled: systemsettings.glass
++        cursorShape: Qt.ArrowCursor // (not the field's)
++    }
 +
      icon.name: "application-menu"
  
@@ -346,3 +529,12 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/a
                  level: 3
                  text: subCategoryColumn.title
                  verticalAlignment: Text.AlignVCenter
+@@ -107,7 +129,7 @@
+             HamburgerMenuButton {
+                 id: hamburgerMenuButton
+ 
+-                visible: !applicationWindow().wideScreen
++                visible: !applicationWindow().wideScreen && !systemsettings.glass // plasma-glass: it's on the first page
+ 
+                 KeyNavigation.left: backButton
+                 KeyNavigation.down: subCategoryView

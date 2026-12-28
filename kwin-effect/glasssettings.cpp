@@ -198,13 +198,14 @@ void GlassSettings::readColors()
         const QColor view = globals->group(QStringLiteral("Colors:View")).readEntry("BackgroundNormal", QColor());
         now.append(now.first() + 0.3f * (QVector3D(view.redF(), view.greenF(), view.blueF()) - now.first()));
     }
-    // and the parts of System Settings' sidebar and its menu that are lit: that much of the text's colour on a view's
-    // background, a header's or the menu's (its GlassPart.qml and GlassMenuStyle, patches/kde-plasma/systemsettings)
+    // and the rows that are lit, in lists, menus and System Settings' sidebar: that much of the text's colour on a view's
+    // background, a header's, a page's or the menu's (GlassPart.qml and GlassStyle in patches/kde-plasma/systemsettings and
+    // patches/kde-frameworks/qqc2-desktop-style)
     const QColor text = globals->group(QStringLiteral("Colors:View")).readEntry("ForegroundNormal", QColor());
     if (text.isValid() && !now.isEmpty()) {
         const QVector3D ink(text.redF(), text.greenF(), text.blueF());
         QList<QVector3D> under{now.last()};
-        for (const KConfigGroup &group : {globals->group(QStringLiteral("Colors:View")), header, header.group(QStringLiteral("Inactive"))}) {
+        for (const KConfigGroup &group : {globals->group(QStringLiteral("Colors:View")), header, header.group(QStringLiteral("Inactive")), globals->group(QStringLiteral("Colors:Window"))}) {
             const QColor color = group.readEntry("BackgroundNormal", QColor());
             under.append(QVector3D(color.redF(), color.greenF(), color.blueF()));
         }

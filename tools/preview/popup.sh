@@ -5,6 +5,7 @@
 #   SECONDS_CAPTURED=8 tools/preview/popup.sh OUT.png notify  also OUT.mkv: popups coming one after the other,
 #                                                      then the first one going
 #                                                      (APART=0: all at once; else seconds between them)
+#   tools/preview/popup.sh OUT.png config              the desktop's settings window (the widgets' are like it)
 #   PANEL=mine tools/preview/popup.sh OUT.png [APPLET]  your own panels and tray instead (any tray applet)
 # (see common.sh for STYLE, WALLPAPER, WIDTH, ...). plasmashell runs with a generated panel (a system
 # tray holding volume and clipboard; floating and thickness as your first panel) on a plain desktop, or
@@ -39,7 +40,7 @@ elif [ "${PANEL:-}" = mine ]; then
         $(echo "$group" | tr -d '[' | tr ']' '\n' | sed '/^$/d; s/^/--group /') --group Shortcuts --key global Meta+Ctrl+Alt+F11
 else
     case "$APPLET" in
-        volume) id=4 ;;
+        volume|config) id=4 ;;
         clipboard) id=5 ;;
         *) die "the generated panel only has volume and clipboard (PANEL=mine for your tray)" ;;
     esac
@@ -109,7 +110,7 @@ fi
 if [ -n "${HOVER_INPUT:-}" ]; then FAKEINPUT=$(fakeinput) && export FAKEINPUT; fi
 plasmashell_bus
 DBUS_CONFIG="$WORK/dbus.conf" XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" \
-    run_session popup "$([ "$APPLET" = notify ] && echo notify || echo "activate widget $id")"
+    run_session popup "$(case "$APPLET" in notify|config) echo "$APPLET" ;; *) echo "activate widget $id" ;; esac)"
 # QML warnings while plasmashell ran, then the ones it logged while quitting (full log: $WORK/app.log)
 pattern='Binding loop|TypeError|ReferenceError|\.qml:[0-9]+'
 running=$(grep -E "$pattern" "$WORK/app-running.log" || true)

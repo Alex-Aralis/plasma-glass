@@ -19,7 +19,7 @@ side by side in /etc/portage/patches (they change different files), and each rep
 | `theme/icons/`, `theme/look-and-feel/` | the start menu's app grid; the global themes that KDE's Dark Mode switch goes between |
 | `kwin-effect/` | the Liquid Glass effect, a plugin of its own (below); `portage-hook.sh` rebuilds it after KWin merges |
 | `tools/kwin-effect.sh` | the effect: `build` (a new id each time), `install [LIB]` (root), `reload` (the running KWin swaps it in and is asked for its `Build()`), `enable`/`disable`, `status` |
-| `patches/kde-plasma/*/*.patch` | Portage user patches, one file per package |
+| `patches/kde-*/*/*.patch` | Portage user patches, one file per package |
 | `tools/patch-dev.sh`, `tools/check-patches.sh` | edit the patches as plain files (setup, refresh, install; dev builds of single programs); check them |
 | `tools/preview/` | screenshots, videos and tests on a virtual KWin display ([README](tools/preview/README.md)) |
 | `tools/liquid/` | a numpy model of the liquid, checked against the real one ([README](tools/liquid/README.md)); keep `liquid.py` in step with `fluid.frag` and `runLiquid()` |
@@ -104,8 +104,10 @@ Each has its story in HISTORY.md.
 - Only repaint while something visibly moves; the light following the pointer goes by `rimChanges()`. With animations off
   (`effects->animationTimeFactor()` 0) everything keeps still.
 - Settings windows (`isSheet()`) are glass by colour (`sheet.frag`): what's painted in one of the scheme's backgrounds
-  (`GlassSettings::papers`) is. System Settings' lit rows are papers too: `s_lit` and its patch's `GlassPart.qml` and
-  `GlassMenuStyle` have the same shares, and nothing fades between them. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
+  (`GlassSettings::papers`) is. Lit rows are papers too: `s_lit`, `GlassPart.qml` (in the patches for systemsettings and for
+  qqc2-desktop-style) and `GlassStyle.cpp` (widgets) have the same shares, and nothing fades between them.
+- In qqc2-desktop-style, never read a `ScrollView`'s `contentItem` before it's complete, or give it plain children: it makes an
+  empty view of its own then, and the page's list stays empty. Check a change with the light style and BreezeLight as well. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
 - A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's
   maximize effect draws only the old window into it.
 - The user's windows have no title bars (a rule in `kwinrulesrc`, which the previews copy): don't go by `decoration()` alone.

@@ -1,0 +1,612 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/CheckDelegate.qml b/org.kde.desktop/CheckDelegate.qml
+--- a/org.kde.desktop/CheckDelegate.qml
++++ b/org.kde.desktop/CheckDelegate.qml
+@@ -13,6 +13,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.CheckDelegate {
+     id: controlRoot
+@@ -25,13 +26,24 @@
+ 
+     hoverEnabled: true
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || pressed)
++
+     spacing: Kirigami.Units.mediumSpacing
+     padding: Kirigami.Units.mediumSpacing + Kirigami.Units.smallSpacing
+     // We want an uniform space between the items, including the first.
+     // the delegate will have a space only on top, in the form of a big top padding,
+     // while the bottom one will have a tiny padding and no inset as the spacing between items
+     // will be done by the top inset of the next item
+-    bottomPadding: Kirigami.Units.smallSpacing
++    // plasma-glass: as high as with that space on top, with its text in the middle
++    readonly property real __glassPadding: Math.round((verticalPadding + Kirigami.Units.smallSpacing) / 2)
++    topPadding: __glass ? __glassPadding : undefined
++    bottomPadding: __glass && topPadding === __glassPadding ? __glassPadding : Kirigami.Units.smallSpacing
+     leftPadding: !mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+     rightPadding: mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+ 
+@@ -44,10 +56,10 @@
+     T.ToolTip.delay: Kirigami.Settings.tabletMode ? Qt.styleHints.mousePressAndHoldInterval : Kirigami.Units.toolTipDelay
+ 
+     // inset is padding minus a small spacing
+-    leftInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    rightInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    topInset: TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
+-    bottomInset: TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
++    leftInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    rightInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    topInset: __glass || TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
++    bottomInset: __glass || TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
+ 
+     contentItem: GridLayout {
+         LayoutMirroring.enabled: controlRoot.mirrored
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ItemDelegate.qml b/org.kde.desktop/ItemDelegate.qml
+--- a/org.kde.desktop/ItemDelegate.qml
++++ b/org.kde.desktop/ItemDelegate.qml
+@@ -13,6 +13,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.ItemDelegate {
+     id: controlRoot
+@@ -25,6 +26,14 @@
+ 
+     hoverEnabled: true
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || down)
++
+     spacing: Kirigami.Units.mediumSpacing
+     padding: Kirigami.Units.mediumSpacing + Kirigami.Units.smallSpacing
+     // We want an uniform space between the items, including the first.
+@@ -32,7 +41,10 @@
+     // while the bottom one will have a tiny padding and no inset as the spacing between items
+     // will be done by the top inset of the next item
+     // Give a bigger bottom padding only to the last item, if we detect we are in a listview
+-    bottomPadding: typeof index !== "undefined" && ListView.view?.count === index + 1 ? topPadding : Kirigami.Units.smallSpacing
++    // plasma-glass: as high as with that space on top, with its text in the middle
++    readonly property real __glassPadding: Math.round((verticalPadding + Kirigami.Units.smallSpacing) / 2)
++    topPadding: __glass ? __glassPadding : undefined
++    bottomPadding: __glass && topPadding === __glassPadding ? __glassPadding : typeof index !== "undefined" && ListView.view?.count === index + 1 ? topPadding : Kirigami.Units.smallSpacing
+     leftPadding: !mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+     rightPadding: mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+ 
+@@ -45,10 +57,10 @@
+     T.ToolTip.delay: Kirigami.Settings.tabletMode ? Qt.styleHints.mousePressAndHoldInterval : Kirigami.Units.toolTipDelay
+ 
+     // inset is padding minus a small spacing
+-    leftInset: TableView.view ? 0 : Math.max(0, leftPadding - Kirigami.Units.smallSpacing)
+-    rightInset: TableView.view ? 0 : Math.max(0, rightPadding - Kirigami.Units.smallSpacing)
+-    topInset: TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
+-    bottomInset: TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
++    leftInset: __glass || TableView.view ? 0 : Math.max(0, leftPadding - Kirigami.Units.smallSpacing)
++    rightInset: __glass || TableView.view ? 0 : Math.max(0, rightPadding - Kirigami.Units.smallSpacing)
++    topInset: __glass || TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
++    bottomInset: __glass || TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
+ 
+     contentItem: GridLayout {
+         LayoutMirroring.enabled: controlRoot.mirrored
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/Menu.qml b/org.kde.desktop/Menu.qml
+--- a/org.kde.desktop/Menu.qml
++++ b/org.kde.desktop/Menu.qml
+@@ -26,8 +26,10 @@
+ 
+     rightPadding: (scrollbar.visible &&  !mirrored) ? scrollbar.width : undefined
+     leftPadding: (scrollbar.visible &&  mirrored) ? scrollbar.width : undefined
+-    horizontalPadding: style.pixelMetric("menuhmargin")
+-    verticalPadding: style.pixelMetric("menuvmargin")
++    // plasma-glass: in a window of Liquid Glass the rows reach the menu's edges (MenuItem.qml), clear of its round corners
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(parent?.Window.window ?? null)
++    horizontalPadding: __glass ? 1 : style.pixelMetric("menuhmargin")
++    verticalPadding: __glass ? Kirigami.Units.smallSpacing : style.pixelMetric("menuvmargin")
+ 
+     property Item __style: StylePrivate.StyleItem {
+         id: style
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/MenuItem.qml b/org.kde.desktop/MenuItem.qml
+--- a/org.kde.desktop/MenuItem.qml
++++ b/org.kde.desktop/MenuItem.qml
+@@ -12,6 +12,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.MenuItem {
+     id: controlRoot
+@@ -30,8 +31,15 @@
+     // properly collapsed, otherwise they will still occupy space inside the menu.
+     height: visible ? undefined : 0
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of the menu, as a list's rows are (GlassPart.qml)
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || pressed)
++
+     padding: Kirigami.Units.smallSpacing
+-    verticalPadding: Kirigami.Settings.hasTransientTouchInput ? 8 : 4 // Hardcoded to the Breeze theme value
++    verticalPadding: Kirigami.Settings.hasTransientTouchInput ? 8 : __glass ? 6 : 4 // Hardcoded to the Breeze theme value
+     hoverEnabled: !Kirigami.Settings.isMobile
+ 
+     Kirigami.MnemonicData.enabled: enabled && visible
+@@ -118,12 +126,22 @@
+         control: controlRoot
+     }
+ 
+-    background: Rectangle {
++    background: Item {
+         implicitWidth: Kirigami.Units.gridUnit * 8
+-        opacity: (controlRoot.highlighted || controlRoot.down) ? 1 : 0
+-        color: controlRoot.pressed ? Kirigami.Theme.focusColor : Qt.alpha(Kirigami.Theme.focusColor, 0.3);
+-        border.color: Kirigami.Theme.focusColor
+-        border.width: 1
+-        radius: Kirigami.Units.cornerRadius
++
++        Rectangle {
++            anchors.fill: parent
++            opacity: (controlRoot.highlighted || controlRoot.down) && !controlRoot.__glass ? 1 : 0
++            color: controlRoot.pressed ? Kirigami.Theme.focusColor : Qt.alpha(Kirigami.Theme.focusColor, 0.3);
++            border.color: Kirigami.Theme.focusColor
++            border.width: 1
++            radius: Kirigami.Units.cornerRadius
++        }
++        Private.GlassPart {
++            anchors.fill: parent
++            visible: controlRoot.__glass && controlRoot.enabled
++            lit: controlRoot.highlighted
++            on: controlRoot.down
++        }
+     }
+ }
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/RadioDelegate.qml b/org.kde.desktop/RadioDelegate.qml
+--- a/org.kde.desktop/RadioDelegate.qml
++++ b/org.kde.desktop/RadioDelegate.qml
+@@ -13,6 +13,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.RadioDelegate {
+     id: controlRoot
+@@ -25,13 +26,24 @@
+ 
+     hoverEnabled: true
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || pressed)
++
+     spacing: Kirigami.Units.mediumSpacing
+     padding: Kirigami.Units.mediumSpacing + Kirigami.Units.smallSpacing
+     // We want an uniform space between the items, including the first.
+     // the delegate will have a space only on top, in the form of a big top padding,
+     // while the bottom one will have a tiny padding and no inset as the spacing between items
+     // will be done by the top inset of the next item
+-    bottomPadding: Kirigami.Units.smallSpacing
++    // plasma-glass: as high as with that space on top, with its text in the middle
++    readonly property real __glassPadding: Math.round((verticalPadding + Kirigami.Units.smallSpacing) / 2)
++    topPadding: __glass ? __glassPadding : undefined
++    bottomPadding: __glass && topPadding === __glassPadding ? __glassPadding : Kirigami.Units.smallSpacing
+     leftPadding: !mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+     rightPadding: mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+ 
+@@ -44,10 +56,10 @@
+     T.ToolTip.delay: Kirigami.Settings.tabletMode ? Qt.styleHints.mousePressAndHoldInterval : Kirigami.Units.toolTipDelay
+ 
+     // inset is padding minus a small spacing
+-    leftInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    rightInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    topInset: TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
+-    bottomInset: TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
++    leftInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    rightInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    topInset: __glass || TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
++    bottomInset: __glass || TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
+ 
+     contentItem: GridLayout {
+         LayoutMirroring.enabled: controlRoot.mirrored
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollBar.qml b/org.kde.desktop/ScrollBar.qml
+--- a/org.kde.desktop/ScrollBar.qml
++++ b/org.kde.desktop/ScrollBar.qml
+@@ -20,6 +20,9 @@
+ 
+     hoverEnabled: true
+ 
++    // plasma-glass: in a window of Liquid Glass it's just the handle, without a track or a line beside it
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++
+     stepSize: 0.02
+     interactive: !Kirigami.Settings.hasTransientTouchInput
+ 
+@@ -159,8 +162,9 @@
+         }
+         onCanceled: buttonTimer.running = false;
+ 
+-        implicitWidth: style.implicitWidth
+-        implicitHeight: style.implicitHeight
++        readonly property real glassWidth: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
++        implicitWidth: controlRoot.__glass && controlRoot.vertical ? glassWidth : style.implicitWidth
++        implicitHeight: controlRoot.__glass && controlRoot.horizontal ? glassWidth : style.implicitHeight
+ 
+         Timer {
+             id: buttonTimer
+@@ -237,9 +241,34 @@
+             horizontal: controlRoot.horizontal
+             enabled: controlRoot.enabled
+ 
+-            visible: controlRoot.size < 1.0
++            visible: controlRoot.size < 1.0 && !controlRoot.__glass
+             opacity: 1
+         }
++        Rectangle {
++            id: glassHandle
++
++            // where the style has it, which answers for the clicks: Breeze's ends, and its shortest
++            readonly property real end: 3
++            readonly property real track: style.length - 2 * end
++            readonly property real length: Math.min(track, Math.max(20, Math.round(track * controlRoot.visualSize)))
++            readonly property real start: end + Math.round((track - length) * Math.min(1, controlRoot.visualPosition / Math.max(0.001, 1 - controlRoot.visualSize)))
++            property real thickness: mouseArea.containsMouse || controlRoot.pressed ? 8 : 5
++            Behavior on thickness {
++                NumberAnimation {
++                    duration: Kirigami.Units.shortDuration
++                    easing.type: Easing.InOutQuad
++                }
++            }
++
++            visible: controlRoot.__glass && controlRoot.size < 1.0
++            x: controlRoot.vertical ? (parent.width - width) / 2 : start
++            y: controlRoot.vertical ? start : (parent.height - height) / 2
++            width: controlRoot.vertical ? thickness : length
++            height: controlRoot.vertical ? length : thickness
++            radius: thickness / 2
++            color: Kirigami.Theme.textColor
++            opacity: controlRoot.pressed ? 0.6 : mouseArea.containsMouse ? 0.45 : 0.3
++        }
+         StylePrivate.StyleItem {
+             id: inactiveStyle
+             anchors.fill: parent
+@@ -253,7 +282,7 @@
+             horizontal: style.horizontal
+             enabled: controlRoot.enabled
+ 
+-            visible: controlRoot.size < 1.0
++            visible: controlRoot.size < 1.0 && !controlRoot.__glass
+             opacity: 1
+         }
+         state: "inactive"
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollView.qml b/org.kde.desktop/ScrollView.qml
+--- a/org.kde.desktop/ScrollView.qml
++++ b/org.kde.desktop/ScrollView.qml
+@@ -32,6 +32,16 @@
+     bottomPadding: (controlRoot.background?.visible ? (background.bottomPadding ?? 0) : 0)
+                     + internal.horizontalScrollBarHeight
+ 
++    // plasma-glass: in a window of Liquid Glass the scroll bar has no track: it's beside what's scrolled, but a list's rows
++    // go on under it (DefaultListItemBackground.qml), this wide. For that the view may not cut them off, this does
++    readonly property real glassGutter: internal.glass && StylePrivate.GlassParts.has(Window.window)
++        && controlRoot.contentItem instanceof ListView ? internal.verticalScrollBarWidth : 0
++    Component.onCompleted: internal.glass = StylePrivate.GlassParts.enabled
++    Binding on clip {
++        when: controlRoot.glassGutter > 0
++        value: true
++    }
++
+     background: StylePrivate.StyleItem {
+         id: styled
+         control: controlRoot
+@@ -48,9 +58,17 @@
+         Kirigami.WheelHandler {
+             target: controlRoot.contentItem
+         },
++        Binding { // (here: outside, it would be what's scrolled)
++            target: internal.glass ? controlRoot.contentItem : null
++            when: controlRoot.glassGutter > 0
++            property: "clip"
++            value: false
++        },
+         QtObject {
+             id: internal
+ 
++            // (set when it's complete: asked for its contentItem before it has one, the view makes an empty one)
++            property bool glass: false
+             readonly property real verticalScrollBarWidth: controlRoot.ScrollBar.vertical.visible && controlRoot.ScrollBar.vertical.interactive ? controlRoot.ScrollBar.vertical.width : 0
+             readonly property real horizontalScrollBarHeight: controlRoot.ScrollBar.horizontal.visible && controlRoot.ScrollBar.vertical.interactive ? controlRoot.ScrollBar.horizontal.height : 0
+         }
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/SwipeDelegate.qml b/org.kde.desktop/SwipeDelegate.qml
+--- a/org.kde.desktop/SwipeDelegate.qml
++++ b/org.kde.desktop/SwipeDelegate.qml
+@@ -11,6 +11,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.SwipeDelegate {
+     id: controlRoot
+@@ -21,6 +22,14 @@
+                              implicitContentHeight + topPadding + bottomPadding,
+                              implicitIndicatorHeight + topPadding + bottomPadding)
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || down || pressed)
++
+     spacing: Kirigami.Units.mediumSpacing
+     padding: Kirigami.Units.mediumSpacing + Kirigami.Units.smallSpacing
+     // We want an uniform space between the items, including the first.
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/SwitchDelegate.qml b/org.kde.desktop/SwitchDelegate.qml
+--- a/org.kde.desktop/SwitchDelegate.qml
++++ b/org.kde.desktop/SwitchDelegate.qml
+@@ -12,6 +12,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.SwitchDelegate {
+     id: controlRoot
+@@ -24,13 +25,24 @@
+ 
+     hoverEnabled: true
+ 
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    // (what's inside it only gets that from a theme of its own)
++    Kirigami.Theme.colorSet: (__glass ? parent?.Kirigami.Theme.colorSet : undefined) ?? Kirigami.Theme.Window
++    Kirigami.Theme.inherit: !__glass || !(highlighted || pressed)
++
+     spacing: Kirigami.Units.mediumSpacing
+     padding: Kirigami.Units.mediumSpacing + Kirigami.Units.smallSpacing
+     // We want an uniform space between the items, including the first.
+     // the delegate will have a space only on top, in the form of a big top padding,
+     // while the bottom one will have a tiny padding and no inset as the spacing between items
+     // will be done by the top inset of the next item
+-    bottomPadding: Kirigami.Units.smallSpacing
++    // plasma-glass: as high as with that space on top, with its text in the middle
++    readonly property real __glassPadding: Math.round((verticalPadding + Kirigami.Units.smallSpacing) / 2)
++    topPadding: __glass ? __glassPadding : undefined
++    bottomPadding: __glass && topPadding === __glassPadding ? __glassPadding : Kirigami.Units.smallSpacing
+     leftPadding: !mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+     rightPadding: mirrored ? horizontalPadding + (indicator ? (controlRoot.display === T.AbstractButton.TextUnderIcon ? 0 : implicitIndicatorWidth) + spacing : 0) : horizontalPadding
+ 
+@@ -43,10 +55,10 @@
+     T.ToolTip.delay: Kirigami.Settings.tabletMode ? Qt.styleHints.mousePressAndHoldInterval : Kirigami.Units.toolTipDelay
+ 
+     // inset is padding minus a small spacing
+-    leftInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    rightInset: TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
+-    topInset: TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
+-    bottomInset: TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
++    leftInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    rightInset: __glass || TableView.view ? 0 : Math.max(0, padding - Kirigami.Units.smallSpacing)
++    topInset: __glass || TableView.view ? 0 : Math.max(0, topPadding - Kirigami.Units.smallSpacing)
++    bottomInset: __glass || TableView.view ? 0 : Math.max(0, bottomPadding - Kirigami.Units.smallSpacing)
+ 
+     contentItem: GridLayout {
+         LayoutMirroring.enabled: controlRoot.mirrored
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/TreeViewDelegate.qml b/org.kde.desktop/TreeViewDelegate.qml
+--- a/org.kde.desktop/TreeViewDelegate.qml
++++ b/org.kde.desktop/TreeViewDelegate.qml
+@@ -30,12 +30,16 @@
+     rightPadding: mirrored ? leftMargin + __contentIndent : 0
+     verticalPadding: Kirigami.Units.smallSpacing
+ 
+-    leftInset: TableView.view ? 0 : horizontalPadding / 2
+-    rightInset: TableView.view ? 0 : horizontalPadding / 2
+-    topInset: TableView.view ? 0 : Math.ceil(verticalPadding / 2)
+-    bottomInset: TableView.view ? 0 : Math.ceil(verticalPadding / 2)
++    leftInset: __glass || TableView.view ? 0 : horizontalPadding / 2
++    rightInset: __glass || TableView.view ? 0 : horizontalPadding / 2
++    topInset: __glass || TableView.view ? 0 : Math.ceil(verticalPadding / 2)
++    bottomInset: __glass || TableView.view ? 0 : Math.ceil(verticalPadding / 2)
+ 
+-    Kirigami.Theme.colorSet: highlighted ? Kirigami.Theme.Selection : Kirigami.Theme.View
++    // plasma-glass: in a window of Liquid Glass it's a part of that, from edge to edge (GlassPart.qml), and its text
++    // keeps its colour
++    readonly property bool __glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    Kirigami.Theme.highlightedTextColor: __glass ? parent?.Kirigami.Theme.textColor : undefined
++    Kirigami.Theme.colorSet: highlighted && !__glass ? Kirigami.Theme.Selection : Kirigami.Theme.View
+     Kirigami.Theme.inherit: false
+ 
+     highlighted: controlRoot.selected || controlRoot.current
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/private/DefaultListItemBackground.qml b/org.kde.desktop/private/DefaultListItemBackground.qml
+--- a/org.kde.desktop/private/DefaultListItemBackground.qml
++++ b/org.kde.desktop/private/DefaultListItemBackground.qml
+@@ -30,11 +30,16 @@
+     // Workaround for QTBUG-113304
+     readonly property bool reallyFocus: control.visualFocus || (control.activeFocus && control.focusReason === Qt.OtherFocusReason)
+ 
++    // plasma-glass: in a window of Liquid Glass; how much of a list's side its scroll bar has, where the row goes on
++    readonly property bool glass: StylePrivate.GlassParts.enabled && StylePrivate.GlassParts.has(Window.window)
++    // (a row that can be dragged is in another item)
++    readonly property real glassGutter: glass ? ((control.ListView.view ?? control.parent?.ListView.view)?.parent?.glassGutter ?? 0) : 0
++
+     StylePrivate.StyleItem {
+         anchors {
+             fill: parent
+-            leftMargin: Math.min(0, -background.control.leftInset)
+-            rightMargin: -background.control.rightInset
++            leftMargin: Math.min(0, -background.control.leftInset) - (background.control.mirrored ? background.glassGutter : 0)
++            rightMargin: -background.control.rightInset - (background.control.mirrored ? 0 : background.glassGutter)
+         }
+         visible: background.control.enabled
+         control: background.control
+@@ -48,7 +53,7 @@
+             leftMargin: Math.min(0, -(background.control.leftPadding - background.control.leftInset))
+             rightMargin: -(background.control.rightPadding - background.control.rightInset)
+         }
+-        visible: background.control.enabled
++        visible: background.control.enabled && !background.glass
+         control: background.control
+         elementType: "item"
+         hover: background.control.hovered || background.reallyFocus
+@@ -57,4 +62,15 @@
+             "istable": background.control.TableView.view !== null
+         }
+     }
++
++    GlassPart {
++        anchors {
++            fill: parent
++            leftMargin: background.control.mirrored ? -background.glassGutter : 0
++            rightMargin: background.control.mirrored ? 0 : -background.glassGutter
++        }
++        visible: background.glass && background.control.enabled
++        lit: background.control.hovered || background.reallyFocus
++        on: background.highlight
++    }
+ }
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/private/GlassPart.qml b/org.kde.desktop/private/GlassPart.qml
+--- a/org.kde.desktop/private/GlassPart.qml
++++ b/org.kde.desktop/private/GlassPart.qml
+@@ -0,0 +1,23 @@
++/*
++    plasma-glass: a row of a list or a menu in a window of Liquid Glass (GlassParts): no frame of its own, it reaches the
++    edges of what it's in, and is lit under the pointer, more so while it's pressed or the one that's open. As
++    System Settings' own (its GlassPart.qml).
++
++    SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-or-later
++*/
++
++import QtQuick
++import org.kde.kirigami as Kirigami
++
++Rectangle {
++    property bool lit: false
++    property bool on: false
++
++    // The effect keeps these two as glass (GlassSettings::readColors(), s_lit): the same shares there, and no
++    // fading from one to the other
++    color: on ? shade(0.18) : lit ? shade(0.1) : "transparent"
++
++    function shade(share: real): color {
++        return Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, share);
++    }
++}
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/CMakeLists.txt b/plugin/CMakeLists.txt
+--- a/plugin/CMakeLists.txt
++++ b/plugin/CMakeLists.txt
+@@ -3,6 +3,7 @@
+ target_sources(qqc2desktopstyleplugin PRIVATE
+     kquickstyleitem.cpp
+     itembranchindicators.cpp
++    glassparts.cpp
+ )
+ 
+ target_link_libraries(qqc2desktopstyleplugin PRIVATE
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/glassparts.cpp
+--- a/plugin/glassparts.cpp
++++ b/plugin/glassparts.cpp
+@@ -0,0 +1,51 @@
++/*
++    SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-or-later
++*/
++
++#include "glassparts.h"
++
++#include <KConfig>
++#include <KConfigGroup>
++
++#include <QGuiApplication>
++
++static bool isPlasma()
++{
++    return QCoreApplication::applicationName() == QLatin1String("plasmashell");
++}
++
++// As the Liquid Glass effect has it (GlassSettings: isSheet(), s_sheetApps), when the program was started
++bool GlassParts::enabled()
++{
++    static const bool enabled = [] {
++        const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals); // (its groups only live as long)
++        const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
++        const QStringList programs = windows.readEntry(
++            "glass",
++            QStringList{QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"), QStringLiteral("plasmashell")});
++        const QString desktopFile = QGuiApplication::desktopFileName();
++        return (programs.contains(QCoreApplication::applicationName(), Qt::CaseInsensitive) || programs.contains(desktopFile, Qt::CaseInsensitive)
++                || programs.contains(desktopFile.section(QLatin1Char('.'), -1), Qt::CaseInsensitive))
++            && windows.readEntry("enabled", true)
++            && KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"));
++    }();
++    return enabled;
++}
++
++bool GlassParts::has(QWindow *window) const
++{
++    if (!enabled() || !window) {
++        return false;
++    }
++    if (!isPlasma()) {
++        return true;
++    }
++    // Only its settings windows, and the menus they open: Plasma's popups have glass of their own, whose colours these
++    // parts don't go by
++    while (window->transientParent() && !window->inherits("PlasmaQuick::ConfigView")) {
++        window = window->transientParent();
++    }
++    return window->inherits("PlasmaQuick::ConfigView");
++}
++
++#include "moc_glassparts.cpp"
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.h b/plugin/glassparts.h
+--- a/plugin/glassparts.h
++++ b/plugin/glassparts.h
+@@ -0,0 +1,27 @@
++/*
++    plasma-glass: whether a window is a sheet of Liquid Glass (System Settings, Info Center, Plasma's own settings), so
++    lists, menus and scroll bars in it look like parts of that glass.
++
++    SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-or-later
++*/
++
++#pragma once
++
++#include <QObject>
++#include <QWindow>
++#include <qqmlregistration.h>
++
++class GlassParts : public QObject
++{
++    Q_OBJECT
++    QML_ELEMENT
++    QML_SINGLETON
++    // whether this program has any such windows
++    Q_PROPERTY(bool enabled READ enabled CONSTANT)
++
++public:
++    using QObject::QObject;
++
++    static bool enabled();
++    Q_INVOKABLE bool has(QWindow *window) const;
++};
