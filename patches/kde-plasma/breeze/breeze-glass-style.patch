@@ -12,7 +12,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
 --- a/kstyle/breezeglassstyle.cpp
 +++ b/kstyle/breezeglassstyle.cpp
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,413 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
@@ -50,7 +50,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +static constexpr double s_pillRadius = 16;
 +static constexpr int s_menuBarSide = 8, s_menuBarAbove = 2, s_pillInMenuBar = 2;
 +static constexpr int s_barSide = 8, s_barBelow = 4;
-+static constexpr int s_terminalBelow = 9, s_handleEnd = 6;
++static constexpr int s_terminalBelow = 9;
++// a scroll bar's end from the window's edge, or a menu's: with Breeze's 3 px its handle stops where the curve begins
++static constexpr int s_scrollBarEnd = 14, s_scrollBarEndInMenu = 6;
 +
 +// The programs whose windows are glass if plasma-glassrc doesn't say: the same as in the effect (s_sheetApps) and in
 +// qqc2-desktop-style (GlassParts). Not plasmashell here: only its settings windows are, and those are QML
@@ -339,12 +341,47 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    QProxyStyle::drawControl(element, &plain, painter, widget);
 +}
 +
-+// Whether a point of a widget is in one of its window's corners
-+static bool isInCorner(const QWidget *widget, const QPoint &point)
++// A scroll bar at its window's side, as short as it has to be to stop before the round corners (a maximized window has none).
++// Everything about it goes by this, so that it's dragged and clicked where it's seen
++static QStyleOptionSlider clearOfCorners(const QStyleOptionSlider &bar, const QWidget *widget)
 +{
-+    const QWidget *window = widget->window();
-+    const QPoint at = widget->mapTo(window, point);
-+    return (at.x() < s_scrollBar || at.x() > window->width() - s_scrollBar) && (at.y() < s_scrollBar || at.y() > window->height() - s_scrollBar);
++    QStyleOptionSlider clear(bar);
++    const QWidget *window = widget ? widget->window() : nullptr;
++    if (!window || window->isMaximized() || window->isFullScreen()) {
++        return clear;
++    }
++    const QPoint at = widget->mapTo(window, bar.rect.topLeft());
++    const int right = window->width() - at.x() - bar.rect.width(), below = window->height() - at.y() - bar.rect.height();
++    const bool vertical = bar.orientation == Qt::Vertical;
++    const int most = (vertical ? bar.rect.height() : bar.rect.width()) / 4;
++    const int end = window->windowType() == Qt::Popup ? s_scrollBarEndInMenu : s_scrollBarEnd;
++    const auto room = [most, end](int distance) {
++        return std::clamp(end - distance, 0, most);
++    };
++    if (vertical && std::min(at.x(), right) < s_scrollBar) {
++        clear.rect.adjust(0, room(at.y()), 0, -room(below));
++    } else if (!vertical && std::min(at.y(), below) < s_scrollBar) {
++        clear.rect.adjust(room(at.x()), 0, -room(right), 0);
++    }
++    return clear;
++}
++
++QRect GlassStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl subControl, const QWidget *widget) const
++{
++    if (const auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option); control == CC_ScrollBar && bar) {
++        const QStyleOptionSlider clear = clearOfCorners(*bar, widget);
++        return QProxyStyle::subControlRect(control, &clear, subControl, widget);
++    }
++    return QProxyStyle::subControlRect(control, option, subControl, widget);
++}
++
++QStyle::SubControl GlassStyle::hitTestComplexControl(ComplexControl control, const QStyleOptionComplex *option, const QPoint &point, const QWidget *widget) const
++{
++    if (const auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option); control == CC_ScrollBar && bar) {
++        const QStyleOptionSlider clear = clearOfCorners(*bar, widget);
++        return QProxyStyle::hitTestComplexControl(control, &clear, point, widget);
++    }
++    return QProxyStyle::hitTestComplexControl(control, option, point, widget);
 +}
 +
 +void GlassStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const
@@ -373,18 +410,6 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    const bool hovered = bar->state & State_MouseOver;
 +    const double thickness = pressed || hovered ? 8 : 5;
 +    QRectF handle = proxy()->subControlRect(CC_ScrollBar, bar, SC_ScrollBarSlider, widget);
-+    if (widget) { // (its ends keep out of the window's corners)
-+        const QRectF track = proxy()->subControlRect(CC_ScrollBar, bar, SC_ScrollBarGroove, widget);
-+        const double before = isInCorner(widget, bar->rect.topLeft()) ? s_handleEnd : 0;
-+        const double after = isInCorner(widget, bar->rect.bottomRight()) ? s_handleEnd : 0;
-+        if (bar->orientation == Qt::Horizontal) {
-+            const double scale = (track.width() - before - after) / std::max(track.width(), 1.0);
-+            handle = QRectF(track.x() + before + (handle.x() - track.x()) * scale, handle.y(), handle.width() * scale, handle.height());
-+        } else {
-+            const double scale = (track.height() - before - after) / std::max(track.height(), 1.0);
-+            handle = QRectF(handle.x(), track.y() + before + (handle.y() - track.y()) * scale, handle.width(), handle.height() * scale);
-+        }
-+    }
 +    if (bar->orientation == Qt::Horizontal) {
 +        handle = QRectF(handle.x(), bar->rect.center().y() + 0.5 - thickness / 2, handle.width(), thickness);
 +    } else {
@@ -404,7 +429,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kstyle/breezeglassstyle.h
 --- a/kstyle/breezeglassstyle.h
 +++ b/kstyle/breezeglassstyle.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,45 @@
 +/*
 + * plasma-glass: Breeze in a program whose windows are Liquid Glass. Rows of lists and menus and scroll bars look like parts of
 + * the glass: no frames in the highlight's colour, lit from edge to edge, and scroll bars without a track. As those of QML
@@ -439,6 +464,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kst
 +    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override;
 +    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const override;
 +    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override;
++    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl subControl, const QWidget *widget) const override;
++    SubControl hitTestComplexControl(ComplexControl control, const QStyleOptionComplex *option, const QPoint &point, const QWidget *widget) const override;
 +    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
 +    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
 +    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const override;

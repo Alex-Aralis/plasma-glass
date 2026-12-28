@@ -108,8 +108,10 @@ Each has its story in HISTORY.md.
   qqc2-desktop-style) and `breezeglassstyle.cpp` (widgets, in Breeze's) have the same shares, and nothing fades between them. A
   row painted twice is no paper any more.
 - Windows have corners of 20 px: at the end of a bar nothing sits in them (`clearCorners()` in Breeze's patch, `ToolBar.qml` in
-  qqc2-desktop-style's), and what lights up there is a pill, not a frame with small corners of its own. Look at all four corners
-  of a window, with the pointer on what's in them.
+  qqc2-desktop-style's), and what lights up there is a pill, not a frame with small corners of its own. A scroll bar's handle
+  stops where the curve begins, 17 px from the edge (`clearOfCorners()`, `ScrollBar.qml`'s `__room`); shorten the bar, not what's
+  drawn, or it's clicked elsewhere than seen. Look at all four corners of a window, with the pointer on what's in them and
+  scrolled to the very end.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.

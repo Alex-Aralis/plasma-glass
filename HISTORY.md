@@ -8,6 +8,19 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-28: scroll bars end where the corner begins
+
+The user, with a picture of Dolphin scrolled to the end, the handle's lower end circled: "this scrollbar is a bit weird".
+
+- The entry below had shortened handles by 6 px, which left them 9 px above the window's edge, 1 px from the curve and with their
+  end pointing into it. Dolphin hadn't been looked at scrolled to its end.
+- The corner's curve takes 20 px. With the handle's end 17 px from the edge (14 and the style's own 3), its round end is as far
+  from the curve as its side is from the window's: 3.5 px all along. The same for horizontal ones, at both ends; 9 px in menus
+  and dropdowns, whose corners are 12 px; nothing in a maximized window, which has none.
+- The 6 px had been taken off the picture only, so a short handle at the end was clicked up to 6 px lower than it was seen. Now
+  the bar itself is shorter (`subControlRect()` and `hitTestComplexControl()`; in QML the style item's margins), and dragging,
+  clicking and drawing go by the same.
+
 ## 2026-12-28: clear of the windows' corners
 
 The user, with a picture of KCalc's menu bar, "File" lit in blue and cut by the window's corner: "i don't like how the rounded
