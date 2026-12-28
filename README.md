@@ -390,7 +390,8 @@ refreshed.
 - `breeze-glass-style.patch` (kde-plasma/breeze, whose widget style draws KDE's programs made with Qt Widgets: Dolphin, Kate,
   Konsole, Ark, KCalc, the file dialogs, System Settings' older pages): in a program whose windows are glass, rows of lists,
   trees and menus are lit from edge to edge in the text's colour instead of framed in the highlight's, icons side by side get a
-  lit square, and a scroll bar is a handle without a track (`GlassStyle`, around Breeze's own style). Other programs, and all
+  lit square, and a scroll bar is a handle without a track. What lights up in menu bars, toolbars and status bars is a pill, and
+  those bars (and Konsole's last line) keep clear of the window's round corners (`GlassStyle`, around Breeze's own style). Other programs, and all
   of them without the glass, get Breeze as it is
 - `qqc2-desktop-style-glass-lists.patch` (kde-frameworks/qqc2-desktop-style, which draws the controls of KDE's QML programs): in
   a program whose windows are glass, the rows of lists, dropdowns and menus are lit from edge to edge instead of framed in the

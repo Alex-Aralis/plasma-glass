@@ -253,7 +253,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollBar.qml b
  
          Timer {
              id: buttonTimer
-@@ -237,9 +241,34 @@
+@@ -237,9 +241,42 @@
              horizontal: controlRoot.horizontal
              enabled: controlRoot.enabled
  
@@ -266,7 +266,15 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollBar.qml b
 +
 +            // where the style has it, which answers for the clicks: Breeze's ends, and its shortest
 +            readonly property real end: 3
-+            readonly property real track: style.length - 2 * end
++            // (and out of the window's corner)
++            readonly property bool inCorner: {
++                if (!controlRoot.__glass || !Window.window || style.length <= 0) {
++                    return false;
++                }
++                const at = controlRoot.mapToItem(null, controlRoot.width, controlRoot.height);
++                return at.x > Window.width - 12 && at.y > Window.height - 12;
++            }
++            readonly property real track: style.length - 2 * end - (inCorner ? 6 : 0)
 +            readonly property real length: Math.min(track, Math.max(20, Math.round(track * controlRoot.visualSize)))
 +            readonly property real start: end + Math.round((track - length) * Math.min(1, controlRoot.visualPosition / Math.max(0.001, 1 - controlRoot.visualSize)))
 +            property real thickness: mouseArea.containsMouse || controlRoot.pressed ? 8 : 5
@@ -289,7 +297,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollBar.qml b
          StylePrivate.StyleItem {
              id: inactiveStyle
              anchors.fill: parent
-@@ -253,7 +282,7 @@
+@@ -253,7 +290,7 @@
              horizontal: style.horizontal
              enabled: controlRoot.enabled
  
@@ -414,6 +422,36 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/SwitchDelegate.
  
      contentItem: GridLayout {
          LayoutMirroring.enabled: controlRoot.mirrored
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ToolBar.qml b/org.kde.desktop/ToolBar.qml
+--- a/org.kde.desktop/ToolBar.qml
++++ b/org.kde.desktop/ToolBar.qml
+@@ -10,6 +10,7 @@
+ import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ import org.kde.desktop.private as Private
++import org.kde.qqc2desktopstyle.private as StylePrivate
+ 
+ T.ToolBar {
+     id: controlRoot
+@@ -21,6 +22,18 @@
+ 
+     padding: Kirigami.Units.smallSpacing
+ 
++    // plasma-glass: in a window of Liquid Glass, one at the bottom keeps what's in it out of the window's corners
++    readonly property bool __glassCorners: {
++        const page = parent;
++        if (page?.footer !== controlRoot || !StylePrivate.GlassParts.enabled || !StylePrivate.GlassParts.has(Window.window)) {
++            return false;
++        }
++        // (by the page, as its own height goes by this)
++        return page.height > 0 && page.mapToItem(null, 0, page.height).y > Window.height - 2;
++    }
++    horizontalPadding: __glassCorners ? 12 : padding
++    bottomPadding: __glassCorners ? 6 : verticalPadding
++
+     // Note: relying on this heuristic might break your apps if used with other QQC2 styles.
+     position: parent?.footer === controlRoot ? T.ToolBar.Footer : T.ToolBar.Header
+ 
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/TreeViewDelegate.qml b/org.kde.desktop/TreeViewDelegate.qml
 --- a/org.kde.desktop/TreeViewDelegate.qml
 +++ b/org.kde.desktop/TreeViewDelegate.qml

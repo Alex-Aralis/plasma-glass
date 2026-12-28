@@ -8,6 +8,25 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-28: clear of the windows' corners
+
+The user, with a picture of KCalc's menu bar, "File" lit in blue and cut by the window's corner: "i don't like how the rounded
+corners are cutting into the UI. maybe add some padding in the theme?"
+
+- Looked at all four corners of each program with the pointer on what's in them. The same happened to Kate's bottom bar at both
+  ends, nearly to Konsole's "New Tab" and System Monitor's "Tools", and Konsole's last line and scroll handles ran into the
+  bottom corners.
+- **Padding**: menu bars start 8 px in, status bars and Kate's bottom bar have 8 px at their ends and 4 below, a QML page's
+  footer 12 and 6 if it's at the window's bottom.
+- **Pills**: padding alone leaves a frame with 5 px corners inside the window's 20 px one, which the user had disliked on System
+  Settings' search field. A pill 4 to 7 px from the edge runs along the corner. So a menu bar's items, toolbar buttons and flat
+  buttons light up as pills in the same 10 and 18 % as rows, instead of Breeze's blue frame; what's reached with the
+  keyboard keeps that frame. The toolbars stay as wide as they were.
+- **Konsole** paints its text from the very edge. It gets 9 px below the last line, painted in its background (its palette's
+  base) by the style, as Konsole leaves a margin unpainted. Not on the left: it counts a left margin twice when it works
+  out which letter the pointer is on.
+- Buttons at the bottom right of dialogs (Apply, Cancel) are 6 px from the edge and not cut: left as they are.
+
 ## 2026-12-28: KDE's programs as glass
 
 The user: "can we apply these changes to apps like dolphin etc by changing the global KDE UI kit?" and "you can also install a
