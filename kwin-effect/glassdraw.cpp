@@ -244,7 +244,8 @@ bool LiquidGlassEffect::drawShaped(const RenderTarget &renderTarget, const Rende
 // A whole window as a sheet of glass (shaders/sheet.frag); false: it couldn't be
 bool LiquidGlassEffect::drawSheet(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, const Region &deviceRegion, WindowPaintData &data, const LiquidGlassPlan &drawn)
 {
-    static constexpr const char *names[] = {"papers[0]", "papers[1]", "papers[2]", "papers[3]", "papers[4]", "papers[5]", "papers[6]", "papers[7]"};
+    static constexpr const char *names[] = {"papers[0]", "papers[1]", "papers[2]", "papers[3]", "papers[4]", "papers[5]", "papers[6]", "papers[7]",
+                                              "papers[8]", "papers[9]", "papers[10]", "papers[11]", "papers[12]", "papers[13]", "papers[14]", "papers[15]"};
     static_assert(std::size(names) == GlassSettings::s_mostPapers);
     const double scale = viewport.scale();
     BlurEffectData &info = *drawn.data;

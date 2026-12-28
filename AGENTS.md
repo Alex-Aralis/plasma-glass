@@ -104,7 +104,8 @@ Each has its story in HISTORY.md.
 - Only repaint while something visibly moves; the light following the pointer goes by `rimChanges()`. With animations off
   (`effects->animationTimeFactor()` 0) everything keeps still.
 - Settings windows (`isSheet()`) are glass by colour (`sheet.frag`): what's painted in one of the scheme's backgrounds
-  (`GlassSettings::papers`) is. No patches to those programs. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
+  (`GlassSettings::papers`) is. System Settings' lit rows are papers too: `s_lit` and its patch's `GlassPart.qml` and
+  `GlassMenuStyle` have the same shares, and nothing fades between them. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
 - A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's
   maximize effect draws only the old window into it.
 - The user's windows have no title bars (a rule in `kwinrulesrc`, which the previews copy): don't go by `decoration()` alone.

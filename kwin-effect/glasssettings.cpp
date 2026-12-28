@@ -62,6 +62,8 @@ static constexpr GlassSettings::Frame s_panelFrame{16, 0.14, 0.04, 8, 0.24, 24};
 // Whole windows of glass: System Settings (also as KRunner and the tray open single pages of it), Info Center, and
 // Plasma's own dialogs (a widget's, the panel's and the desktop's settings)
 static const QStringList s_sheetApps{QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"), QStringLiteral("plasmashell")};
+// How much of the text's colour the lit parts of a settings window have: under the pointer, and pressed or open
+static constexpr float s_lit[] = {0.1f, 0.18f};
 
 GlassSettings::GlassSettings()
     : bevel(s_liquidGlassBevel)
@@ -195,6 +197,25 @@ void GlassSettings::readColors()
     if (now.size() >= 2 && now.size() < s_mostPapers) {
         const QColor view = globals->group(QStringLiteral("Colors:View")).readEntry("BackgroundNormal", QColor());
         now.append(now.first() + 0.3f * (QVector3D(view.redF(), view.greenF(), view.blueF()) - now.first()));
+    }
+    // and the parts of System Settings' sidebar and its menu that are lit: that much of the text's colour on a view's
+    // background, a header's or the menu's (its GlassPart.qml and GlassMenuStyle, patches/kde-plasma/systemsettings)
+    const QColor text = globals->group(QStringLiteral("Colors:View")).readEntry("ForegroundNormal", QColor());
+    if (text.isValid() && !now.isEmpty()) {
+        const QVector3D ink(text.redF(), text.greenF(), text.blueF());
+        QList<QVector3D> under{now.last()};
+        for (const KConfigGroup &group : {globals->group(QStringLiteral("Colors:View")), header, header.group(QStringLiteral("Inactive"))}) {
+            const QColor color = group.readEntry("BackgroundNormal", QColor());
+            under.append(QVector3D(color.redF(), color.greenF(), color.blueF()));
+        }
+        for (const QVector3D &paper : std::as_const(under)) {
+            for (const float share : s_lit) {
+                const QVector3D lit = paper + share * (ink - paper);
+                if (!now.contains(lit) && now.size() < s_mostPapers) {
+                    now.append(lit);
+                }
+            }
+        }
     }
     if (now != papers) {
         papers = now;

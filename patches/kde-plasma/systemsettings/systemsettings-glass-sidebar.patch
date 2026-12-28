@@ -1,0 +1,348 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/CMakeLists.txt b/app/CMakeLists.txt
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -26,6 +26,7 @@
+ ecm_target_qml_sources(systemsettings SOURCES
+     qml/CategoriesPage.qml
+     qml/CategoryItem.qml
++    qml/GlassPart.qml
+     qml/HamburgerMenuButton.qml
+     qml/IntroPage.qml
+     qml/Main.qml
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.cpp b/app/SidebarMode.cpp
+--- a/app/SidebarMode.cpp
++++ b/app/SidebarMode.cpp
+@@ -29,6 +29,9 @@
+ #include <QHBoxLayout>
+ #include <QLabel>
+ #include <QMenu>
++#include <QPainter>
++#include <QProxyStyle>
++#include <QStyleOptionMenuItem>
+ #include <QQmlContext>
+ #include <QQmlEngine>
+ #include <QQuickItem>
+@@ -260,6 +263,49 @@
+     return action ? action->icon().name() : QString();
+ }
+ 
++// A menu's rows as the sidebar's (qml/GlassPart.qml): from edge to edge, no frames, a hairline between them
++class GlassMenuStyle : public QProxyStyle
++{
++public:
++    using QProxyStyle::QProxyStyle;
++
++    static constexpr int s_side = 6, s_above = 3; // what a row has around Breeze's own (px)
++
++    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
++    {
++        return metric == PM_MenuHMargin || metric == PM_MenuVMargin ? 0 : QProxyStyle::pixelMetric(metric, option, widget);
++    }
++
++    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
++    {
++        const QSize own = QProxyStyle::sizeFromContents(type, option, size, widget);
++        return type == CT_MenuItem ? own + QSize(2 * s_side, 2 * s_above) : own;
++    }
++
++    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
++    {
++        const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
++        if (element != CE_MenuItem || !row) {
++            QProxyStyle::drawControl(element, option, painter, widget);
++            return;
++        }
++        QStyleOptionMenuItem plain(*row);
++        const QColor text = row->palette.color(QPalette::WindowText);
++        const auto fill = [&](const QRect &rect, double share) {
++            painter->fillRect(rect, QColor(text.red(), text.green(), text.blue(), qRound(share * 255)));
++        };
++        if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
++            fill(row->rect, row->state & State_Sunken ? 0.18 : 0.1);
++        }
++        if (row->rect.top() > 0) {
++            fill(QRect(row->rect.left(), row->rect.top(), row->rect.width(), 1), 0.15);
++        }
++        plain.state &= ~(State_Selected | State_Sunken);
++        plain.rect.adjust(s_side, s_above, -s_side, -s_above);
++        QProxyStyle::drawControl(element, &plain, painter, widget);
++    }
++};
++
+ void SidebarMode::showActionMenu(const QPoint &position)
+ {
+     auto menu = new QMenu();
+@@ -271,6 +317,11 @@
+     // but at that time the underlying surface has already been created where setting this
+     // flag makes no difference anymore (Bug 385311)
+     menu->setAttribute(Qt::WA_TranslucentBackground);
++    if (glass()) {
++        auto style = new GlassMenuStyle;
++        style->setParent(menu);
++        menu->setStyle(style);
++    }
+ 
+     const QStringList actionList{QStringLiteral("highlight_changes"),
+                                  QStringLiteral("show_irrelevant_modules"),
+@@ -504,6 +555,14 @@
+     return d->moduleView->headerHeight();
+ }
+ 
++// plasma-glass: as the Liquid Glass effect has it (GlassSettings), when this was started
++bool SidebarMode::glass() const
++{
++    static const bool glass = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"))
++        && KConfig(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals).group(QStringLiteral("Windows")).readEntry("enabled", true);
++    return glass;
++}
++
+ qreal SidebarMode::devicePixelRatio() const
+ {
+     return d->moduleView->window()->devicePixelRatio();
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.h b/app/SidebarMode.h
+--- a/app/SidebarMode.h
++++ b/app/SidebarMode.h
+@@ -82,6 +82,8 @@
+     Q_PROPERTY(qreal headerHeight READ headerHeight WRITE setHeaderHeight NOTIFY headerHeightChanged)
+     // TODO Plasma 6.6 use new Kirigami api instead
+     Q_PROPERTY(qreal devicePixelRatio READ devicePixelRatio NOTIFY devicePixelRatioChanged)
++    // plasma-glass: the window is a sheet of Liquid Glass, and the sidebar looks the part
++    Q_PROPERTY(bool glass READ glass CONSTANT)
+ 
+ public:
+     enum ApplicationMode {
+@@ -120,6 +122,7 @@
+     void setHeaderHeight(qreal height);
+ 
+     qreal devicePixelRatio() const;
++    bool glass() const;
+ 
+     bool defaultsIndicatorsVisible() const;
+     void toggleDefaultsIndicatorsVisibility();
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/app/qml/CategoriesPage.qml
+--- a/app/qml/CategoriesPage.qml
++++ b/app/qml/CategoriesPage.qml
+@@ -22,6 +22,12 @@
+     header: Kirigami.AbstractApplicationHeader {
+         id: pageHeader
+ 
++        // plasma-glass: its parts reach its edges (GlassPart.qml)
++        Binding on leftPadding { when: systemsettings.glass; value: 0 }
++        Binding on rightPadding { when: systemsettings.glass; value: 0 }
++        Binding on topPadding { when: systemsettings.glass; value: 0 }
++        Binding on bottomPadding { when: systemsettings.glass; value: 0 }
++
+         // TODO Plasma 6.6 align size to grid
+         height: Math.round((sizeHelper.implicitHeight + Kirigami.Units.smallSpacing * 2) * systemsettings.devicePixelRatio) / systemsettings.devicePixelRatio
+ 
+@@ -38,7 +44,7 @@
+             // FIXME: left and right anchors shouldn't be needed here, but if
+             // they're removed, the layout doesn't span the full width
+             anchors.fill: parent
+-            spacing: Kirigami.Units.smallSpacing
++            spacing: systemsettings.glass ? 0 : Kirigami.Units.smallSpacing
+ 
+             Keys.onDownPressed: event => {
+                 categoryView.currentIndex = 0;
+@@ -50,6 +56,23 @@
+ 
+                 focus: !Kirigami.InputMethod.willShowOnActive
+                 Layout.fillWidth: true
++
++                // plasma-glass: with a frame, its corner sat right inside the window's own, much rounder one. It's a
++                // part of the glass instead, out to the window's edges, so that corner is the only one there
++                Component {
++                    id: glassPart
++                    GlassPart {
++                        lit: searchField.hovered || searchField.activeFocus
++                    }
++                }
++                Component.onCompleted: {
++                    if (systemsettings.glass) {
++                        background = glassPart.createObject(searchField);
++                    }
++                }
++                Layout.fillHeight: systemsettings.glass
++                Binding on leftPadding { when: systemsettings.glass; value: Kirigami.Units.iconSizes.sizeForLabels + Kirigami.Units.largeSpacing * 3 }
++                Binding on Kirigami.Theme.inherit { when: systemsettings.glass; value: true }
+                 onTextChanged: {
+                     systemsettings.searchModel.filterRegExp = text;
+                 }
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/qml/CategoryItem.qml
+--- a/app/qml/CategoryItem.qml
++++ b/app/qml/CategoryItem.qml
+@@ -12,7 +12,7 @@
+     id: delegate
+ 
+     property bool showArrow: false
+-    property bool selected: delegate.highlighted || delegate.pressed
++    property bool selected: !systemsettings.glass && (delegate.highlighted || delegate.pressed)
+     property bool isSearching: false
+     property real leadingPadding: 0
+     required property bool showDefaultIndicator
+@@ -20,6 +20,28 @@
+ 
+     width: ListView.view?.width ?? 0
+ 
++    // plasma-glass: a part of the sidebar's glass, across all of it (GlassPart.qml)
++    Component {
++        id: glassPart
++        GlassPart {
++            lit: delegate.enabled && (delegate.hovered || delegate.visualFocus)
++            on: delegate.enabled && (delegate.highlighted || delegate.down)
++        }
++    }
++    Component.onCompleted: {
++        if (systemsettings.glass) {
++            background = glassPart.createObject(delegate);
++        }
++    }
++    Binding on leftInset { when: systemsettings.glass; value: 0 }
++    Binding on rightInset { when: systemsettings.glass; value: 0 }
++    Binding on topInset { when: systemsettings.glass; value: 0 }
++    Binding on bottomInset { when: systemsettings.glass; value: 0 }
++    Binding on topPadding { when: systemsettings.glass; value: Kirigami.Units.mediumSpacing + 1 }
++    Binding on bottomPadding { when: systemsettings.glass; value: Kirigami.Units.mediumSpacing + 1 }
++    Binding on leftPadding { when: systemsettings.glass; value: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing }
++    Binding on rightPadding { when: systemsettings.glass; value: Kirigami.Units.largeSpacing }
++
+     Accessible.name: text
+     Accessible.onPressAction: clicked()
+ 
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/GlassPart.qml b/app/qml/GlassPart.qml
+--- a/app/qml/GlassPart.qml
++++ b/app/qml/GlassPart.qml
+@@ -0,0 +1,24 @@
++/*
++   plasma-glass: one of the parts the sidebar is divided into while its window is glass, as a notification's buttons
++   are: no frame of its own, it reaches to the glass's edge or the next part, and is lit under the pointer (or with the
++   keyboard's focus), more so while it's pressed or the one that's open.
++
++   SPDX-License-Identifier: LGPL-2.0-only
++*/
++
++import QtQuick
++
++import org.kde.kirigami as Kirigami
++
++Rectangle {
++    property bool lit: false
++    property bool on: false
++
++    // The effect keeps these two as glass (GlassSettings::readColors(), s_lit): the same shares there, and no
++    // fading from one to the other
++    color: on ? shade(0.18) : lit ? shade(0.1) : "transparent"
++
++    function shade(share: real): color {
++        return Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, share);
++    }
++}
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/HamburgerMenuButton.qml b/app/qml/HamburgerMenuButton.qml
+--- a/app/qml/HamburgerMenuButton.qml
++++ b/app/qml/HamburgerMenuButton.qml
+@@ -7,12 +7,50 @@
+ 
+ import QtQuick 2.15
+ import QtQuick.Controls 2.15 as QQC2
++import QtQuick.Layouts
+ 
+ import org.kde.kirigami 2.20 as Kirigami
+ 
+ import org.kde.systemsettings
+ 
+ QQC2.ToolButton {
++    id: button
++
++    // plasma-glass: a part of the sidebar's header, as high as that (GlassPart.qml), a hairline before it
++    Component {
++        id: glassPart
++        GlassPart {
++            lit: button.hovered || button.visualFocus
++            on: button.down || button.checked
++
++            Rectangle {
++                anchors {
++                    top: parent.top
++                    bottom: parent.bottom
++                    left: parent.left
++                }
++                width: 1
++                color: Kirigami.Theme.textColor
++                opacity: 0.15
++            }
++
++            // (the style's own background draws it otherwise)
++            Kirigami.Icon {
++                anchors.centerIn: parent
++                width: Kirigami.Units.iconSizes.smallMedium
++                height: width
++                source: button.icon.name
++            }
++        }
++    }
++    Component.onCompleted: {
++        if (systemsettings.glass) {
++            background = glassPart.createObject(button);
++        }
++    }
++    Binding on Layout.fillHeight { when: systemsettings.glass; value: true }
++    Binding on Layout.preferredWidth { when: systemsettings.glass; value: button.height }
++
+     icon.name: "application-menu"
+ 
+     checkable: true
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/app/qml/SubCategoryPage.qml
+--- a/app/qml/SubCategoryPage.qml
++++ b/app/qml/SubCategoryPage.qml
+@@ -24,12 +24,19 @@
+     header: Kirigami.AbstractApplicationHeader {
+         id: pageHeader
+ 
++        // plasma-glass: its parts reach its edges (GlassPart.qml), and it's as high as the other page's
++        Binding on preferredHeight { when: systemsettings.glass; value: mainColumn.header.height }
++        Binding on leftPadding { when: systemsettings.glass; value: 0 }
++        Binding on rightPadding { when: systemsettings.glass; value: 0 }
++        Binding on topPadding { when: systemsettings.glass; value: 0 }
++        Binding on bottomPadding { when: systemsettings.glass; value: 0 }
++
+         contentItem: RowLayout {
+             id: rowLayout
+             // FIXME: left and right anchors shouldn't be needed here, but if
+             // they're removed, the layout doesn't span the full width
+             anchors.fill: parent
+-            spacing: Kirigami.Units.smallSpacing
++            spacing: systemsettings.glass ? 0 : Kirigami.Units.smallSpacing
+ 
+             Keys.onDownPressed: event => {
+                 subCategoryView.currentIndex = 0;
+@@ -46,6 +53,21 @@
+                 Layout.fillWidth: true
+                 padding: Kirigami.Units.smallSpacing
+ 
++                // plasma-glass: a part of the glass, as the search field on the other page is
++                Component {
++                    id: glassPart
++                    GlassPart {
++                        lit: backButton.hovered || backButton.visualFocus
++                        on: backButton.down
++                    }
++                }
++                Component.onCompleted: {
++                    if (systemsettings.glass) {
++                        background = glassPart.createObject(backButton);
++                    }
++                }
++                Layout.fillHeight: systemsettings.glass
++
+                 // Uncomment once QQC2.ToolButton can force-left-align its contents
+                 // text: subCategoryColumn.title
+                 // icon.name: LayoutMirroring.enabled ? "go-previous-symbolic-rtl" : "go-previous-symbolic"
+@@ -96,7 +118,7 @@
+                 Layout.fillHeight: true
+                 // Don't be too short when the back and burger buttons aren't visible
+                 Layout.minimumHeight: Math.max(backButton.implicitHeight, hamburgerMenuButton.implicitHeight)
+-                Layout.leftMargin: backIcon.visible ? 0 : Kirigami.Units.smallSpacing
++                Layout.leftMargin: backIcon.visible ? 0 : systemsettings.glass ? Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing : Kirigami.Units.smallSpacing
+                 level: 3
+                 text: subCategoryColumn.title
+                 verticalAlignment: Text.AlignVCenter

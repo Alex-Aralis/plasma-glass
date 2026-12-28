@@ -38,7 +38,8 @@ notification cruft trimmed.
   comes down from the screen's top edge into the upper third, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
   dark glass, that's dimmed. In the power-saver profile the glass moves less. System Settings, Info Center and Plasma's own
   settings windows (a widget's, the panel's, the desktop's) are sheets of the same glass, title bar and all, and so are the
-  menus they and Plasma open.
+  menus they and Plasma open. System Settings' sidebar is parts of that glass, as a notification's buttons are: the search
+  field and the rows reach its edges, and light up under the pointer.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
   compact section headers and has no help, settings, pin or clear buttons. Files show where they are on
@@ -148,7 +149,7 @@ Both scripts are safe to re-run. `./install.sh --help` lists options for skippin
 | `~/.local/share/plasma/look-and-feel/plasma-glass.liquid-glass{,-light,-dark-frost}/`, `kdeglobals` `[KDE] DefaultDarkLookAndFeel`, `DefaultLightLookAndFeel` | the Liquid Glass global themes, and KDE's default dark and light ones |
 | `krunnerrc`, `kdeglobals`, `kglobalshortcutsrc` | settings from [`desktop/plasma-settings.sh`](desktop/plasma-settings.sh) |
 | `~/.local/share/icons/hicolor/scalable/places/plasmaglass-app-grid-symbolic.svg`, the start menu's `icon` in `plasma-org.kde.plasma.desktop-appletsrc` | the start menu's app grid, and the settings script putting it on the button |
-| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop}/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, beside kde-fixes' |
+| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings}/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, beside kde-fixes' |
 | `/usr/lib64/qt6/plugins/kwin/effects/plugins/liquidglass.so`, `/usr/local/lib64/plasma-glass/`, `/usr/local/share/plasma-glass/`, `/etc/portage/env/kde-plasma/kwin` | the Liquid Glass effect: KWin's link to the build in use, the build, its source and tool (for Portage's hook), the hook (root) |
 | `kwinrc` `[Plugins] blurEnabled`, `liquidglassEnabled`; `~/.local/bin/plasma-glass-reload-kwin` | the effect in place of the built-in blur; swaps a new build into the running KWin |
 
@@ -350,10 +351,12 @@ refreshed.
     set off from what's above them: under the text, below a cut on the glass frosted less; after
     content, on a frosted shelf at the bottom. Its edge is 12 px below what's above, and as far above
     the controls (20 px) as the glass's bottom edge is below them, so they sit in its middle.
-    A notification's buttons are one group across that shelf: equal parts of the glass's whole width,
+    A notification's buttons are one group across that shelf (with a quarter less room above and below them
+    than other controls): equal parts of the glass's whole width,
     from the shelf's edge down to the glass's bottom edge, with a hairline between them (the text
     colour at 15%) and the part under the pointer lit (7%; 14% pressed), each part wide enough for the
-    longest label. The history keeps them as buttons in a row
+    longest label. They stay till the popup has gone when its sender quits on a click, which takes its actions
+    away. The history keeps them as buttons in a row
     A screenshot shows as a rounded picture, 160 px tall, under the text (stock's blurred band slid up
     over the second line). No settings or close buttons (the history keeps them), no countdown bar,
     no coloured stripe on critical ones: an error (a critical notification, or a transfer that failed)
@@ -378,6 +381,10 @@ refreshed.
   glass left it for the Liquid Glass effect, below): Window Behavior in System Settings opens on a tab given
   as an argument (`systemsettings kcm_kwinoptions --args focus`; also `titlebar-actions`, `window-actions`,
   `movement`, `advanced`), also when it's already open, so settings search lands on the option's tab
+- `systemsettings-glass-sidebar.patch` (kde-plasma/systemsettings, which Info Center is too): while settings windows are glass
+  (a Liquid Glass style, and `[Windows] enabled`), the sidebar is parts of it, as a notification's buttons are. The search field,
+  the menu button and the rows have no frames of their own and reach the window's edges; they're lit under the pointer, more so
+  the page that's open, and so are the rows of the menu, with hairlines between them. Otherwise it's as KDE has it
 - `plasma-desktop-tweaks.patch` (kde-plasma/plasma-desktop; `plasma-desktop-shortcut-search.patch` until
   2026-10-22)
   - the panel: a floating panel that docks (a window touches it) keeps its popups floating, a gap from the
@@ -442,8 +449,8 @@ style's SVG frame shows, which looks the same at rest.
 
 Settings windows know nothing of glass: they paint themselves and their title bars in the colour scheme's flat background
 colours. The effect takes a picture of the window and turns every pixel of just one of those colours into tinted glass;
-text, icons, buttons and pictures stay as they are. So no program is patched, any page works, and it follows the colour
-scheme. What that costs: something drawn in exactly a background's colour is see-through too, such as the picture of the scheme in
+text, icons, buttons and pictures stay as they are. So no program has to be patched for it, any page works, and it follows the
+colour scheme. What that costs: something drawn in exactly a background's colour is see-through too, such as the picture of the scheme in
 use on the Colors page. Maximized or tiled, they have no rim or corners where they meet the screen's edge or the panel.
 `[Windows]` in `~/.config/plasma-glassrc` says which windows (see [Tuning](#tuning-the-glass-and-krunners-liquid-live)).
 

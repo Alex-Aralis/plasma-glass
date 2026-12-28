@@ -8,6 +8,35 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-28: System Settings' sidebar, and a notification's buttons
+
+The user, with a picture of System Settings' top left corner, the search field's frame circled: "I dislike how close these two
+different rounded corners are to each other. Also, the menu should use something similar to the notification button style. also
+the notification button style should be slightly less tall, and when they are clicked on currently they despawn as the
+notifcation leaves the screen make sure they persist."
+
+- **One corner instead of two.** The field's 5 px corner sat 6 px inside the window's 20 px one. Making them concentric would
+  have taken a field with corners of 14 px (nearly a pill) or a window with 11. As a part of the glass the field has no corner
+  at all: it reaches the window's edges and is lit while it's typed in.
+- **"The menu"** was taken as the sidebar and the menu its button opens: rows from edge to edge without frames, lit with 10 % of
+  the text's colour under the pointer and 18 % while pressed or open (a notification's 7 and 14 % looked too weak through the
+  window's tint), hairlines in the menu and before its button. None between the sidebar's rows: it has its headings' lines.
+- That can't be done in the effect, so it's a patch, the first to a program the glass is on
+  (`systemsettings-glass-sidebar.patch`); without the glass (`SidebarMode::glass()`) everything is as KDE has it. The lit rows'
+  colours are papers too (`GlassSettings::readColors()`, `s_lit`): the shares have to be the same in both places, and the rows
+  don't fade from one to the other, or they'd be opaque on the way. Twice the papers cost 0.4 ms a frame (6.7 to
+  7.1 ms on the laptop with System Settings open and the pointer moving).
+- Info Center is the same program. Plasma's own settings dialogs have a list of their own (`ConfigCategoryDelegate.qml`),
+  left as it is.
+- **Buttons 53 px high instead of 64** (at 1.1): three quarters of the glass's padding above and below the label (`inset` in
+  `ActionContainer.qml`). A reply field keeps all of it.
+- **They went before the popup did**, which also shrank. A click has the notification closed, whose row goes 50 ms later; but
+  its sender may quit at once (`notify-send --action` does), and then the model takes the actions away right then. A popup keeps
+  buttons that are taken away for 400 ms, and drops them only if it's still there after that: its sender quit by itself, and
+  they'd do nothing.
+- In previews of a test build of the applet, a popup came up blank and too high once those below it had shrunk. It was the
+  build: it lacked kde-fixes' `plasma-workspace-notification-popup-moves.patch`. Build it with those patches as well.
+
 ## 2026-12-27: settings windows are glass
 
 The user: "i'd like the kde settings menus to have the glass theme as well". Taken as System Settings and Plasma's own settings

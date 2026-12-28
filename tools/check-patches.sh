@@ -8,8 +8,8 @@
 #      Global Shortcuts runner's need their build trees' generated headers: `tools/patch-dev.sh kwin`,
 #      `plasmashell` and `kcm-keys` compile them)
 # Needs the source tarballs in Portage's DISTDIR (kept after a build; otherwise `emerge --fetchonly
-# kde-plasma/plasma-workspace kde-plasma/milou kde-plasma/kwin kde-plasma/plasma-desktop`). Exit status 1
-# on any failure.
+# kde-plasma/plasma-workspace kde-plasma/milou kde-plasma/kwin kde-plasma/plasma-desktop kde-plasma/systemsettings`).
+# Exit status 1 on any failure.
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -183,6 +183,7 @@ prepare kde-plasma/plasma-workspace
 prepare kde-plasma/milou
 prepare kde-plasma/kwin
 prepare kde-plasma/plasma-desktop
+prepare kde-plasma/systemsettings
 PW=$(cat "$WORK/plasma-workspace.dir" 2>/dev/null || true)
 MI=$(cat "$WORK/milou.dir" 2>/dev/null || true)
 PD=$(cat "$WORK/plasma-desktop.dir" 2>/dev/null || true)
