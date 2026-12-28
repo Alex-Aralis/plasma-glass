@@ -317,7 +317,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/component
  
  import org.kde.plasma.components as PlasmaComponents3
  import org.kde.kirigami as Kirigami
-@@ -65,67 +66,172 @@
+@@ -65,67 +66,175 @@
          return actionRow;
      }
  
@@ -356,6 +356,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/component
 +    // whole width, from the cut (or the edge of the shelf they sit on) down to the glass's bottom edge, a
 +    // hairline between them, a part lit up under the pointer. In the history they stay buttons in a row.
 +    readonly property bool grouped: !modelInterface.inHistory
++    // how far the row's part of the glass reaches above and below it (DelegatePopup.qml's shelfInset): less for the
++    // buttons, which are nothing but their labels, than for a reply field
++    readonly property int inset: currentItem === actionRow ? Math.round(modelInterface.popupBottomPadding * 0.75) : modelInterface.popupBottomPadding
 +
 +    function invoke(actionName: string): void {
 +        if (actionName === "inline-reply") {
@@ -443,10 +446,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/component
 +
 +            readonly property int count: actionContainer.grouped ? actionContainer.buttons.length : 0
 +            // the glass around the row: its sides, and the cut and the bottom edge, which are as far above and
-+            // below the row (DelegatePopup.qml's shelfInset)
++            // below the row
 +            readonly property int leftEdge: actionContainer.modelInterface.popupLeftPadding
 +            readonly property int rightEdge: actionContainer.modelInterface.popupRightPadding
-+            readonly property int inset: actionContainer.modelInterface.popupBottomPadding
++            readonly property int inset: actionContainer.inset
 +            readonly property real glassWidth: width + leftEdge + rightEdge
 +            readonly property int glassRadius: 26 // generate.py's R: the glass's corners
 +            // each part wide enough for the longest label (the popup widens for it, as far as it can)
@@ -788,7 +791,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/component
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/delegates/DelegatePopup.qml b/applets/notifications/delegates/DelegatePopup.qml
 --- a/applets/notifications/delegates/DelegatePopup.qml
 +++ b/applets/notifications/delegates/DelegatePopup.qml
-@@ -7,167 +7,402 @@
+@@ -7,167 +7,404 @@
  
  import QtQuick
  import QtQuick.Layouts
@@ -826,7 +829,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/delegates
 +    // glass's bottom edge is below them, so they sit in the shelf's middle.
 +    readonly property int sectionGap: Kirigami.Units.largeSpacing * 2
 +    readonly property int shelfGap: Math.round(Kirigami.Units.largeSpacing * 1.5)
-+    readonly property int shelfInset: modelInterface.popupBottomPadding
++    readonly property int shelfInset: (footerLoader.item as Components.ActionContainer)?.inset ?? modelInterface.popupBottomPadding
 +    readonly property int shelfAfterLines: 3
 +    // (by height: Text has no lineCount for rich text)
 +    readonly property bool longBody: hasBodyText && bodyMeasure.implicitHeight > bodyMetrics.lineSpacing * (shelfAfterLines + 0.5)
@@ -1284,6 +1287,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/delegates
 +            }
 +            return delegateRoot.longBody ? Kirigami.Units.largeSpacing : delegateRoot.sectionGap * 2;
 +        }
++        // (the glass's bottom edge is popupBottomPadding below the footer by itself)
++        Layout.bottomMargin: delegateRoot.controlsFooter ? delegateRoot.shelfInset - delegateRoot.modelInterface.popupBottomPadding : 0
 +        Layout.fillWidth: true
          modelInterface: delegateRoot.modelInterface
          iconContainerItem: icon
@@ -1304,6 +1309,61 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/global/Gl
  
      // How much vertical screen real estate the notification popups may consume
      readonly property real popupMaximumScreenFill: 0.8
+@@ -527,6 +527,32 @@
+             readonly property bool isTransient: model.transient // "transient" is a reserved keyword, cannot declare it as required property
+             readonly property bool hasSomeActions: hasDefaultAction || (actionLabels).length > 0 || (configureActionLabel).length > 0 || hasReplyAction
+ 
++            // The buttons it shows. Once one is clicked (or the popup is, or closed) its sender may quit, which takes the
++            // actions away a moment before the popup itself goes: it would shrink, and leave without them. So buttons that
++            // are taken away stay for longer than a closed notification does (50 ms, AbstractNotificationsModel), and go
++            // only from a popup that's still there then
++            readonly property var actionsNow: ({
++                names: Array.from(actionNames),
++                labels: Array.from(actionLabels),
++                reply: hasReplyAction
++            })
++            property var shownActions: actionsNow // (until Component.onCompleted: from then on as set below)
++            function showActions(): void {
++                actionsTimer.stop();
++                shownActions = actionsNow;
++            }
++            onActionsNowChanged: {
++                if (actionsNow.names.length > 0 || actionsNow.reply) {
++                    showActions();
++                } else if (shownActions?.names.length > 0 || shownActions?.reply) {
++                    actionsTimer.restart();
++                }
++            }
++            readonly property Timer actionsTimer: Timer {
++                interval: 400
++                onTriggered: popup.showActions()
++            }
++
+             popupWidth: globals.popupWidth
+             showPopupTimeout: globals.notificationSettings.showPopupTimeout
+ 
+@@ -578,10 +604,10 @@
+                 jobDetails: popup.jobDetails
+ 
+                 configureActionLabel: popup.configureActionLabel
+-                actionNames: popup.actionNames
+-                actionLabels: popup.actionLabels
++                actionNames: popup.shownActions.names
++                actionLabels: popup.shownActions.labels
+ 
+-                hasReplyAction: popup.hasReplyAction
++                hasReplyAction: popup.shownActions.reply
+                 replyActionLabel: popup.replyActionLabel
+                 replyPlaceholderText: popup.replyPlaceholderText
+                 replySubmitButtonText: popup.replySubmitButtonText
+@@ -685,6 +711,7 @@
+             onHeightChanged: globals.positionPopups()
+ 
+             Component.onCompleted: {
++                showActions();
+                 if (globals.inhibited) {
+                     model.wasAddedDuringInhibition = false; // Don't count already shown notifications
+                 }
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentItemHighLight.qml b/applets/systemtray/qml/CurrentItemHighLight.qml
 --- a/applets/systemtray/qml/CurrentItemHighLight.qml
 +++ b/applets/systemtray/qml/CurrentItemHighLight.qml
