@@ -21,6 +21,10 @@ like how this burger is positioned, either remove it or fit it somewhere more na
 - **The scroll bar** is a handle, 5 px wide and 8 under the pointer, in 12 px at the side. The column it stood in was the
   line beside it and the rows ending there. The rows go on under it now: the view doesn't cut them off any more, the scroll view
   does (`glassGutter`). Laying it over the list instead would have put it on the switches and arrows at the rows' ends.
+- The handle was see-through at first, so a lit row under it lit a piece of the handle too. The user, that piece circled: "looking
+  good, don't like how the overlapping capacities highlight a segment of the handle". It has the same grey as a colour of its own
+  now, mixed with `Qt.tint()`: `Kirigami.ColorUtils.linearInterpolation()` goes by hue and saturation, which came out bluish
+  and darker.
 - **The burger** is in the search field's end, in line with the rows' arrows, and gives way to the clear button. Removing it would
   have taken "Highlight Changed Settings" and the bug report with it, which are nowhere else. On a page's own list
   (Keyboard, Colors & Themes) there's only "Back".

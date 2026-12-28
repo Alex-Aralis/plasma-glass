@@ -283,8 +283,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/ScrollBar.qml b
 +            width: controlRoot.vertical ? thickness : length
 +            height: controlRoot.vertical ? length : thickness
 +            radius: thickness / 2
-+            color: Kirigami.Theme.textColor
-+            opacity: controlRoot.pressed ? 0.6 : mouseArea.containsMouse ? 0.45 : 0.3
++            // (a colour of its own, not see-through: a lit row under it would light a piece of it as well)
++            color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(Kirigami.Theme.textColor, controlRoot.pressed ? 0.6 : mouseArea.containsMouse ? 0.45 : 0.3))
 +        }
          StylePrivate.StyleItem {
              id: inactiveStyle
