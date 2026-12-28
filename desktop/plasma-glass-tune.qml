@@ -271,12 +271,12 @@ Kirigami.ApplicationWindow {
 
             Kirigami.Separator {
                 Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: "Settings windows"
+                Kirigami.FormData.label: "Programs' windows"
             }
             QQC2.Switch {
                 id: sheets
                 Kirigami.FormData.label: "Glass:"
-                text: "System Settings and Plasma's own settings"
+                text: "KDE's programs and settings"
                 Component.onCompleted: checked = String(store.value("Windows/enabled", "true")) === "true"
                 function set(on: bool): void {
                     checked = on;
@@ -284,7 +284,7 @@ Kirigami.ApplicationWindow {
                 }
                 onToggled: set(checked)
             }
-            Hint { text: "Their windows, title bars and menus, a widget's or the panel's settings, and the menus a right click on the panel or the desktop opens. Info Center too." }
+            Hint { text: "Windows, title bars and menus of System Settings, Dolphin, Konsole, Kate, KCalc and others, the file dialogs, a widget's or the panel's settings, and the menus a right click on the panel or the desktop opens. A program that's running changes the look of its lists as it's opened again. Not Gwenview, Okular and Spectacle: pictures would be see-through where they have a window's background colour." }
             Tuner {
                 Kirigami.FormData.label: "Tint:"
                 enabled: sheets.checked

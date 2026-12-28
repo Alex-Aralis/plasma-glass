@@ -1,0 +1,349 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/CMakeLists.txt
+--- a/kstyle/CMakeLists.txt
++++ b/kstyle/CMakeLists.txt
+@@ -41,6 +41,7 @@
+     breezeaddeventfilter.cpp
+     breezeblurhelper.cpp
+     breezeframeshadow.cpp
++    breezeglassstyle.cpp
+     breezehelper.cpp
+     breezemdiwindowshadow.cpp
+     breezemnemonics.cpp
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
+--- a/kstyle/breezeglassstyle.cpp
++++ b/kstyle/breezeglassstyle.cpp
+@@ -0,0 +1,269 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "breezeglassstyle.h"
++
++#include <KConfig>
++#include <KConfigGroup>
++
++#include <QAbstractItemView>
++#include <QCoreApplication>
++#include <QEvent>
++#include <QFileInfo>
++#include <QListView>
++#include <QPainter>
++#include <QStyleOption>
++#include <QTreeView>
++
++namespace Breeze
++{
++
++// How much of the text's colour a lit row has: the effect keeps just these two as glass (GlassSettings::readColors(), s_lit)
++static constexpr double s_lit = 0.1, s_on = 0.18;
++static constexpr double s_line = 0.15;
++static constexpr int s_side = 6, s_above = 3; // what a menu's row has around Breeze's own (px)
++static constexpr double s_iconRadius = 5;
++static constexpr int s_scrollBar = 12; // as wide as the QML pages'
++
++// The programs whose windows are glass if plasma-glassrc doesn't say: the same as in the effect (s_sheetApps) and in
++// qqc2-desktop-style (GlassParts). Not plasmashell here: only its settings windows are, and those are QML
++static QStringList glassPrograms()
++{
++    return {
++        QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"),
++        QStringLiteral("dolphin"), QStringLiteral("konsole"), QStringLiteral("kate"), QStringLiteral("kwrite"),
++        QStringLiteral("ark"), QStringLiteral("kcalc"), QStringLiteral("kcharselect"), QStringLiteral("filelight"),
++        QStringLiteral("kfind"), QStringLiteral("kdialog"), QStringLiteral("plasma-systemmonitor"),
++        QStringLiteral("kwalletmanager5"), QStringLiteral("kmenuedit"), QStringLiteral("keditfiletype"),
++        QStringLiteral("knewstuff-dialog6"), QStringLiteral("plasma-welcome"), QStringLiteral("xdg-desktop-portal-kde"),
++        QStringLiteral("polkit-kde-authentication-agent-1"), QStringLiteral("ksshaskpass"), QStringLiteral("ksecretd"),
++        QStringLiteral("ksecretprompter"), QStringLiteral("drkonqi")};
++}
++
++bool GlassStyle::wanted()
++{
++    static const bool wanted = [] {
++        // (a style is made before the program has set its names)
++        const QString program = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
++        const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
++        const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
++        return program != QLatin1String("plasmashell") && windows.readEntry("enabled", true)
++            && windows.readEntry("glass", glassPrograms()).contains(program, Qt::CaseInsensitive)
++            && KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"));
++    }();
++    return wanted;
++}
++
++static QColor ink(const QStyleOption *option, double share)
++{
++    QColor text = option->palette.color(QPalette::WindowText);
++    text.setAlpha(qRound(share * 255));
++    return text;
++}
++
++// Dolphin's view draws its selection by itself, in the highlight's colour at this opacity (KItemListWidget::drawItemStyleOption())
++static constexpr double s_dolphinSelection = 0.32;
++
++static bool isDolphinView(const QObject *object)
++{
++    return object->inherits("KItemListContainer");
++}
++
++// A view's own colours: a selected row is lit in the text's colour, not the highlight's, and what a delegate writes on it stays in
++// the text's
++static void setViewColors(QWidget *view)
++{
++    QPalette palette = view->palette();
++    bool changed = false;
++    const auto set = [&](QPalette::ColorGroup group, QPalette::ColorRole role, const QColor &color) {
++        if (palette.color(group, role) != color) {
++            palette.setColor(group, role, color);
++            changed = true;
++        }
++    };
++    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
++        const QColor text = palette.color(group, QPalette::Text);
++        set(group, QPalette::HighlightedText, text);
++        if (isDolphinView(view)) {
++            // so that it comes out as a lit row does
++            const QColor base = palette.color(group, QPalette::Base);
++            const double share = s_on / s_dolphinSelection;
++            set(group, QPalette::Highlight, QColor::fromRgbF(base.redF() + share * (text.redF() - base.redF()),
++                base.greenF() + share * (text.greenF() - base.greenF()), base.blueF() + share * (text.blueF() - base.blueF())));
++        }
++    }
++    if (changed) {
++        view->setPalette(palette);
++    }
++}
++
++void GlassStyle::polish(QPalette &palette)
++{
++    QProxyStyle::polish(palette);
++    // the program's: a selected row's one-coloured icon is painted in this (KIconLoader), white on light glass otherwise
++    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
++        palette.setColor(group, QPalette::HighlightedText, palette.color(group, QPalette::Text));
++    }
++}
++
++void GlassStyle::polish(QWidget *widget)
++{
++    QProxyStyle::polish(widget);
++    if (qobject_cast<QAbstractItemView *>(widget) || isDolphinView(widget)) {
++        setViewColors(widget);
++        widget->installEventFilter(this);
++    }
++}
++
++void GlassStyle::unpolish(QWidget *widget)
++{
++    widget->removeEventFilter(this);
++    QProxyStyle::unpolish(widget);
++}
++
++bool GlassStyle::eventFilter(QObject *object, QEvent *event)
++{
++    if (event->type() == QEvent::PaletteChange) { // another colour scheme
++        if (auto view = qobject_cast<QWidget *>(object)) {
++            setViewColors(view);
++        }
++    }
++    return QProxyStyle::eventFilter(object, event);
++}
++
++int GlassStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
++{
++    switch (metric) {
++    case PM_MenuHMargin:
++    case PM_MenuVMargin:
++        return 0;
++    case PM_ScrollBarExtent:
++        return s_scrollBar;
++    default:
++        return QProxyStyle::pixelMetric(metric, option, widget);
++    }
++}
++
++int GlassStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const
++{
++    // a tree's rows are lit from its edge, not from after their arrows
++    return hint == SH_ItemView_ShowDecorationSelected ? 1 : QProxyStyle::styleHint(hint, option, widget, returnData);
++}
++
++QSize GlassStyle::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
++{
++    const QSize own = QProxyStyle::sizeFromContents(type, option, size, widget);
++    const auto row = type == CT_MenuItem ? qstyleoption_cast<const QStyleOptionMenuItem *>(option) : nullptr;
++    return row && row->menuItemType != QStyleOptionMenuItem::Separator ? own + QSize(2 * s_side, 2 * s_above) : own;
++}
++
++// Whether that's the part of a tree's row its arrows are in, left of the first cell. The row's background is asked for there
++// and then behind each cell, which lights itself: twice the light would be brighter, and no paper to the effect
++static bool besideCells(const QRect &rect, const QTreeView *tree)
++{
++    if (!tree) {
++        return false;
++    }
++    const bool mirrored = tree->isRightToLeft();
++    const int edge = mirrored ? rect.left() : rect.right();
++    const int column = tree->columnAt(edge);
++    // (a cell ends where its column does)
++    return column >= 0 && edge != tree->columnViewportPosition(column) + (mirrored ? 0 : tree->columnWidth(column) - 1);
++}
++
++void GlassStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && (element == PE_PanelItemViewRow || element == PE_IndicatorBranch)) {
++        // a tree's arrows and what's behind them, without the highlight's colour
++        QStyleOptionViewItem plain(*item);
++        plain.state &= ~(State_Selected | State_MouseOver);
++        QProxyStyle::drawPrimitive(element, &plain, painter, widget);
++    } else if (element != PE_PanelItemViewItem) {
++        QProxyStyle::drawPrimitive(element, option, painter, widget);
++    }
++    if (element != PE_PanelItemViewItem && !(element == PE_PanelItemViewRow && besideCells(option->rect, qobject_cast<const QTreeView *>(widget)))) {
++        return;
++    }
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
++        element == PE_PanelItemViewItem && item && item->backgroundBrush.style() != Qt::NoBrush) {
++        painter->fillRect(option->rect, item->backgroundBrush);
++    }
++    const auto view = qobject_cast<const QAbstractItemView *>(widget);
++    const bool lit = option->state & State_MouseOver && !(view && view->selectionMode() == QAbstractItemView::NoSelection);
++    if (!(option->state & State_Enabled) || !(option->state & State_Selected || lit)) {
++        return;
++    }
++    const QColor color = ink(option, option->state & State_Selected ? s_on : s_lit);
++    if (const auto list = qobject_cast<const QListView *>(view); list && list->viewMode() == QListView::IconMode) {
++        // side by side, not rows: as round as Dolphin's
++        painter->save();
++        painter->setRenderHint(QPainter::Antialiasing);
++        painter->setPen(Qt::NoPen);
++        painter->setBrush(color);
++        painter->drawRoundedRect(option->rect, s_iconRadius, s_iconRadius);
++        painter->restore();
++    } else {
++        painter->fillRect(option->rect, color);
++    }
++}
++
++void GlassStyle::drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); element == CE_ItemViewItem && item) {
++        // its text and icon as if it weren't selected, which is for the highlight's colour
++        QStyleOptionViewItem plain(*item);
++        proxy()->drawPrimitive(PE_PanelItemViewItem, item, painter, widget);
++        plain.state &= ~(State_Selected | State_MouseOver | (plain.state & State_Selected ? State_HasFocus : State_None));
++        plain.backgroundBrush = Qt::NoBrush;
++        QProxyStyle::drawControl(element, &plain, painter, widget);
++        return;
++    }
++    const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
++    if (element != CE_MenuItem || !row || row->menuItemType == QStyleOptionMenuItem::Separator) {
++        QProxyStyle::drawControl(element, option, painter, widget);
++        return;
++    }
++    if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
++        painter->fillRect(row->rect, ink(row, row->state & State_Sunken ? s_on : s_lit));
++    }
++    if (widget && widget->property("glassLines").toBool() && row->rect.top() > 0) { // (System Settings' showActionMenu(), in its patch)
++        painter->fillRect(QRect(row->rect.left(), row->rect.top(), row->rect.width(), 1), ink(row, s_line));
++    }
++    QStyleOptionMenuItem plain(*row);
++    plain.state &= ~(State_Selected | State_Sunken);
++    plain.rect.adjust(s_side, s_above, -s_side, -s_above);
++    QProxyStyle::drawControl(element, &plain, painter, widget);
++}
++
++void GlassStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const
++{
++    const auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
++    if (control != CC_ScrollBar || !bar) {
++        QProxyStyle::drawComplexControl(control, option, painter, widget);
++        return;
++    }
++    // just the handle, without a track or a line beside it
++    if (bar->maximum <= bar->minimum) {
++        return;
++    }
++    const bool pressed = bar->state & State_Sunken && bar->activeSubControls & SC_ScrollBarSlider;
++    const bool hovered = bar->state & State_MouseOver;
++    const double thickness = pressed || hovered ? 8 : 5;
++    QRectF handle = proxy()->subControlRect(CC_ScrollBar, bar, SC_ScrollBarSlider, widget);
++    if (bar->orientation == Qt::Horizontal) {
++        handle = QRectF(handle.x(), bar->rect.center().y() + 0.5 - thickness / 2, handle.width(), thickness);
++    } else {
++        handle = QRectF(bar->rect.center().x() + 0.5 - thickness / 2, handle.y(), thickness, handle.height());
++    }
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setPen(Qt::NoPen);
++    painter->setBrush(ink(bar, pressed ? 0.6 : hovered ? 0.45 : 0.3));
++    painter->drawRoundedRect(handle, thickness / 2, thickness / 2);
++    painter->restore();
++}
++
++}
++
++#include "moc_breezeglassstyle.cpp"
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kstyle/breezeglassstyle.h
+--- a/kstyle/breezeglassstyle.h
++++ b/kstyle/breezeglassstyle.h
+@@ -0,0 +1,40 @@
++/*
++ * plasma-glass: Breeze in a program whose windows are Liquid Glass. Rows of lists and menus and scroll bars look like parts of
++ * the glass: no frames in the highlight's colour, lit from edge to edge, and scroll bars without a track. As those of QML
++ * programs do with our patch to qqc2-desktop-style (GlassParts, GlassPart.qml).
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#pragma once
++
++#include <QProxyStyle>
++
++namespace Breeze
++{
++
++class GlassStyle : public QProxyStyle
++{
++    Q_OBJECT
++public:
++    using QProxyStyle::QProxyStyle;
++
++    // whether this program's windows are glass, as the effect had it when it was started (GlassSettings: isSheet(), s_sheetApps)
++    static bool wanted();
++
++    using QProxyStyle::polish;
++    using QProxyStyle::unpolish;
++    void polish(QPalette &palette) override;
++    void polish(QWidget *widget) override;
++    void unpolish(QWidget *widget) override;
++    bool eventFilter(QObject *object, QEvent *event) override;
++
++    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override;
++    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const override;
++    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override;
++    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
++    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
++    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const override;
++};
++
++}
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezestyleplugin.cpp b/kstyle/breezestyleplugin.cpp
+--- a/kstyle/breezestyleplugin.cpp
++++ b/kstyle/breezestyleplugin.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "breezestyleplugin.h"
++#include "breezeglassstyle.h"
+ #include "breezestyle.h"
+ 
+ #include <QApplication>
+@@ -15,6 +16,9 @@
+ QStyle *StylePlugin::create(const QString &key)
+ {
+     if (key.compare(QLatin1String("breeze"), Qt::CaseInsensitive) == 0) {
++        if (GlassStyle::wanted()) { // plasma-glass
++            return new GlassStyle(new Style);
++        }
+         return new Style;
+     }
+     return nullptr;

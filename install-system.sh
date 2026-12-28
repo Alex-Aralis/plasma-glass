@@ -8,9 +8,9 @@
 # 2. Portage user patches for kde-plasma/plasma-workspace (KRunner + notification popups, the panel's
 #    shadow), kde-plasma/milou (KRunner result rows), kde-plasma/kwin (Window Behavior opening on a tab),
 #    kde-plasma/plasma-desktop (the Shortcuts page opening on an action, the panel's popups),
-#    kde-plasma/systemsettings and kde-frameworks/qqc2-desktop-style (settings windows' lists, menus and
-#    scroll bars as parts of the glass), then rebuilds the packages whose patch is new or changed. Portage
-#    re-applies the patches on every future update of those packages.
+#    kde-plasma/systemsettings, kde-plasma/breeze and kde-frameworks/qqc2-desktop-style (lists, menus and scroll
+#    bars as parts of the glass in the programs whose windows are glass), then rebuilds the packages whose
+#    patch is new or changed. Portage re-applies the patches on every future update of those packages.
 # 3. The Liquid Glass effect (kwin-effect/: the styles' glass and the liquid), a KWin plugin of its own in place
 #    of the built-in blur: built, put in KWin's plugin folder, and built again by Portage after every KWin
 #    update (/etc/portage/env/kde-plasma/kwin). It swaps into a running KWin with tools/kwin-effect.sh reload.
@@ -94,7 +94,7 @@ if [ "$CHECKS" = 1 ]; then
 fi
 say "Installing Portage user patches"
 pkgs="kde-plasma/plasma-workspace kde-plasma/milou kde-plasma/kwin kde-plasma/plasma-desktop kde-plasma/systemsettings
-kde-frameworks/qqc2-desktop-style"
+kde-plasma/breeze kde-frameworks/qqc2-desktop-style"
 rebuild=""
 for atom in $pkgs; do
     dest=/etc/portage/patches/$atom

@@ -103,9 +103,13 @@ Each has its story in HISTORY.md.
 - Preview recordings repaint everything, the screen only what changed: leftovers show only in the output's own frames.
 - Only repaint while something visibly moves; the light following the pointer goes by `rimChanges()`. With animations off
   (`effects->animationTimeFactor()` 0) everything keeps still.
-- Settings windows (`isSheet()`) are glass by colour (`sheet.frag`): what's painted in one of the scheme's backgrounds
+- KDE's programs' windows (`isSheet()`) are glass by colour (`sheet.frag`): what's painted in one of the scheme's backgrounds
   (`GlassSettings::papers`) is. Lit rows are papers too: `s_lit`, `GlassPart.qml` (in the patches for systemsettings and for
-  qqc2-desktop-style) and `GlassStyle.cpp` (widgets) have the same shares, and nothing fades between them.
+  qqc2-desktop-style) and `breezeglassstyle.cpp` (widgets, in Breeze's) have the same shares, and nothing fades between them. A
+  row painted twice is no paper any more.
+- Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
+  qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
+  them would be see-through.
 - In qqc2-desktop-style, never read a `ScrollView`'s `contentItem` before it's complete, or give it plain children: it makes an
   empty view of its own then, and the page's list stays empty. Check a change with the light style and BreezeLight as well. KWin takes them for opaque: `prePaintWindow()` has to say otherwise.
 - A picture of a window (`takeWindow()`) is taken through the effects after this one: pass `crossFadeProgress()` on, or KWin's

@@ -59,9 +59,20 @@ static constexpr double s_savingSlosh = 0.5;
 // What the styles' frames are drawn with, if the one in use doesn't say (it's older)
 static constexpr GlassSettings::Frame s_popupFrame{26, 0.14, 0.04, 14, 0.24, 40};
 static constexpr GlassSettings::Frame s_panelFrame{16, 0.14, 0.04, 8, 0.24, 24};
-// Whole windows of glass: System Settings (also as KRunner and the tray open single pages of it), Info Center, and
-// Plasma's own dialogs (a widget's, the panel's and the desktop's settings)
-static const QStringList s_sheetApps{QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"), QStringLiteral("plasmashell")};
+// Whole windows of glass: Plasma's own dialogs (a widget's, the panel's and the desktop's settings), System Settings (also
+// as KRunner and the tray open single pages of it), and KDE's programs whose windows are controls, lists and text. Not
+// Gwenview, Okular and Spectacle: a picture or a page often has large areas in just a window's background colour (a
+// screenshot of a KDE window, white paper), and those would be glass. The patches to Breeze (GlassStyle) and
+// qqc2-desktop-style (GlassParts) have the same list, for the rows
+static const QStringList s_sheetApps{
+    QStringLiteral("plasmashell"), QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"),
+    QStringLiteral("kinfocenter"), QStringLiteral("dolphin"), QStringLiteral("konsole"), QStringLiteral("kate"),
+    QStringLiteral("kwrite"), QStringLiteral("ark"), QStringLiteral("kcalc"), QStringLiteral("kcharselect"),
+    QStringLiteral("filelight"), QStringLiteral("kfind"), QStringLiteral("kdialog"), QStringLiteral("plasma-systemmonitor"),
+    QStringLiteral("kwalletmanager5"), QStringLiteral("kmenuedit"), QStringLiteral("keditfiletype"),
+    QStringLiteral("knewstuff-dialog6"), QStringLiteral("plasma-welcome"), QStringLiteral("xdg-desktop-portal-kde"),
+    QStringLiteral("polkit-kde-authentication-agent-1"), QStringLiteral("ksshaskpass"), QStringLiteral("ksecretd"),
+    QStringLiteral("ksecretprompter"), QStringLiteral("drkonqi")};
 // How much of the text's colour the lit parts of a settings window have: under the pointer, and pressed or open
 static constexpr float s_lit[] = {0.1f, 0.18f};
 

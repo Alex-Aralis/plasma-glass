@@ -36,9 +36,10 @@ notification cruft trimmed.
   it meets the screen's edge: docked, only its top edge bends what's behind. Popups come out of the panel
   (or the screen's side) like a drop splitting off, and go back into it; the volume and brightness popup
   comes down from the screen's top edge into the upper third, its liquid pushed along with every press of the key. Where a bright window behind would wash out the text on
-  dark glass, that's dimmed. In the power-saver profile the glass moves less. System Settings, Info Center and Plasma's own
-  settings windows (a widget's, the panel's, the desktop's) are sheets of the same glass, title bar and all, and so are the
-  menus they and Plasma open. Their lists and menus are parts of that glass, as a notification's buttons are: rows and
+  dark glass, that's dimmed. In the power-saver profile the glass moves less. Plasma's own settings windows (a widget's,
+  the panel's, the desktop's), System Settings and KDE's programs (Dolphin, Konsole, Kate, Ark, KCalc, System Monitor, the file
+  dialogs and more: [which ones](#windows-of-glass)) are sheets of the same glass, title bar and all, and so are the menus they
+  and Plasma open. Their lists and menus are parts of that glass, as a notification's buttons are: rows and
   the search field reach the edges and light up under the pointer, and scroll bars are just a handle.
 - **Trimmed KRunner and notifications.** KRunner opens with Meta+Space (Alt+F2 still works) and floats where you drag it (by the glass rim, or anywhere
   with Meta held, as with other windows) and remembers the spot. It is wider, and types straight onto the glass in larger text, with no input box, like Spotlight. It uses
@@ -149,7 +150,7 @@ Both scripts are safe to re-run. `./install.sh --help` lists options for skippin
 | `~/.local/share/plasma/look-and-feel/plasma-glass.liquid-glass{,-light,-dark-frost}/`, `kdeglobals` `[KDE] DefaultDarkLookAndFeel`, `DefaultLightLookAndFeel` | the Liquid Glass global themes, and KDE's default dark and light ones |
 | `krunnerrc`, `kdeglobals`, `kglobalshortcutsrc` | settings from [`desktop/plasma-settings.sh`](desktop/plasma-settings.sh) |
 | `~/.local/share/icons/hicolor/scalable/places/plasmaglass-app-grid-symbolic.svg`, the start menu's `icon` in `plasma-org.kde.plasma.desktop-appletsrc` | the start menu's app grid, and the settings script putting it on the button |
-| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings}/`, `/etc/portage/patches/kde-frameworks/qqc2-desktop-style/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, `qqc2-desktop-style-glass-lists.patch`, beside kde-fixes' |
+| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings,breeze}/`, `/etc/portage/patches/kde-frameworks/qqc2-desktop-style/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, `breeze-glass-style.patch`, `qqc2-desktop-style-glass-lists.patch`, beside kde-fixes' |
 | `/usr/lib64/qt6/plugins/kwin/effects/plugins/liquidglass.so`, `/usr/local/lib64/plasma-glass/`, `/usr/local/share/plasma-glass/`, `/etc/portage/env/kde-plasma/kwin` | the Liquid Glass effect: KWin's link to the build in use, the build, its source and tool (for Portage's hook), the hook (root) |
 | `kwinrc` `[Plugins] blurEnabled`, `liquidglassEnabled`; `~/.local/bin/plasma-glass-reload-kwin` | the effect in place of the built-in blur; swaps a new build into the running KWin |
 
@@ -220,7 +221,7 @@ Light), a switch for where the light on
 the glass's rim comes from (a fixed side, or the pointer), its brightness and width, the glass's shape (how soft its
 corners are, how far it stretches as it moves, how popups join, whether they come and go by splitting off the panel or the screen's side, as bubbles or by sliding, how fast that goes, when they let go
 and how wide a foot they stand on, and where the volume popup shows), how much a bright view behind dark glass is
-dimmed, whether settings windows are glass and how much of their own colour stays over it, when to save power, and a slider for each of the
+dimmed, whether programs' windows are glass and how much of their own colour stays over it, when to save power, and a slider for each of the
 liquid's settings, the dark glass's, Liquid Glass Light's and Dark Frost's: the ripples' speed, width, how often a
 push comes, damping, how much the rim sends back, amplitude, colour split, the breeze and its gusts'
 size, jitter; how the liquid is stirred (pushing the rim in, or pressing on the surface just inside it),
@@ -287,8 +288,8 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
 | | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
 | | `osd` | third | where the volume and brightness popup shows: `third`: a third of the way down the screen, from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
-| `[Windows]` | `enabled` | true | settings windows are glass, and the menus those programs open |
-| | `glass` | systemsettings, kcmshell6, kinfocenter, plasmashell | whose windows (window classes, with commas between); other apps work as far as they paint their backgrounds in the colour scheme's flat colours |
+| `[Windows]` | `enabled` | true | windows of KDE's programs and settings windows are glass, and the menus those programs open |
+| | `glass` | the list [below](#windows-of-glass) | whose windows (the programs' file names or window classes, with commas between), in place of that list; other apps work as far as they paint their backgrounds in the colour scheme's flat colours |
 | | `tint` | 0.62 | how much of the window's own background colour lies over the glass (0-1; 1: all of it) |
 | | `radius` | 20 | px, their corners (menus at most 12) |
 | `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
@@ -301,7 +302,7 @@ KWin's environment still overrides the glass for experiments (`KWIN_LIQUID_GLASS
 ## Patches
 
 The patches were made against Plasma 6.7.6 and KDE Frameworks 6.33.0. Portage re-applies them whenever plasma-workspace, milou,
-kwin, plasma-desktop, systemsettings or qqc2-desktop-style is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
+kwin, plasma-desktop, systemsettings, breeze or qqc2-desktop-style is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
 future version changes the patched lines, that build stops at the patch step until the patch is
 refreshed.
 
@@ -385,10 +386,14 @@ refreshed.
   (a Liquid Glass style, and `[Windows] enabled`), the sidebar is parts of it, as a notification's buttons are. The search field
   and the rows have no frames of their own and reach the window's edges; they're lit under the pointer, more so the page that's
   open. The menu's button is in the search field, over the rows' arrows, and gives its place to the clear button while there's a
-  search. The menus and the lists of older pages (File Associations, Font Management) are drawn the same way (`GlassStyle`), with
-  a scroll bar that's only a handle. Otherwise it's all as KDE has it
+  search. Otherwise it's all as KDE has it
+- `breeze-glass-style.patch` (kde-plasma/breeze, whose widget style draws KDE's programs made with Qt Widgets: Dolphin, Kate,
+  Konsole, Ark, KCalc, the file dialogs, System Settings' older pages): in a program whose windows are glass, rows of lists,
+  trees and menus are lit from edge to edge in the text's colour instead of framed in the highlight's, icons side by side get a
+  lit square, and a scroll bar is a handle without a track (`GlassStyle`, around Breeze's own style). Other programs, and all
+  of them without the glass, get Breeze as it is
 - `qqc2-desktop-style-glass-lists.patch` (kde-frameworks/qqc2-desktop-style, which draws the controls of KDE's QML programs): in
-  a settings window that's glass, the rows of lists, dropdowns and menus are lit from edge to edge instead of framed in the
+  a program whose windows are glass, the rows of lists, dropdowns and menus are lit from edge to edge instead of framed in the
   highlight colour, and a scroll bar is a handle without a track or a line, under which the rows go on. Plasma's own settings
   windows have it too. Other programs, and all of them without the glass, look as before
 - `plasma-desktop-tweaks.patch` (kde-plasma/plasma-desktop; `plasma-desktop-shortcut-search.patch` until
@@ -444,7 +449,7 @@ an etched diffraction foil lights up in shards of colour where they crest, all s
 Liquid Glass Dark Frost gets the same glass under its dark tint, the foil's colours fully saturated
 (against the dark, Light's 0.8 comes out a little paler and greyer). Only while one of those styles is
 selected (it follows `plasmarc`, no relogin), on Plasma's own surfaces
-(KRunner, popups, notifications, the panel) and on settings windows (below), not on other windows. The glass's corners
+(KRunner, popups, notifications, the panel) and on the windows of the programs below, not on others. The glass's corners
 are read off each surface's shape, whatever their radius; where the glass meets the screen's edge (a
 docked panel) it has no bevel, as it runs on past it; and on thin glass (the panel) the bevel is at
 most 35% of its thickness, refracting proportionally less.
@@ -453,12 +458,25 @@ The glass itself, its tint, hairline, glow and shadow, is drawn by the effect to
 style brings along (`liquidglassrc`, written by generate.py). Without the effect, or with a style that has no such file, the
 style's SVG frame shows, which looks the same at rest.
 
-Settings windows know nothing of glass: they paint themselves and their title bars in the colour scheme's flat background
+#### Windows of glass
+
+KDE's programs know nothing of glass: they paint themselves and their title bars in the colour scheme's flat background
 colours. The effect takes a picture of the window and turns every pixel of just one of those colours into tinted glass;
 text, icons, buttons and pictures stay as they are. So no program has to be patched for it, any page works, and it follows the
-colour scheme. What that costs: something drawn in exactly a background's colour is see-through too, such as the picture of the scheme in
+colour scheme. How their lists, menus and scroll bars look on it comes from KDE's two kits, Breeze and qqc2-desktop-style, whose
+patches (above) apply in the same programs. What that costs: something drawn in exactly a background's colour is see-through too, such as the picture of the scheme in
 use on the Colors page. Maximized or tiled, they have no rim or corners where they meet the screen's edge or the panel.
-`[Windows]` in `~/.config/plasma-glassrc` says which windows (see [Tuning](#tuning-the-glass-and-krunners-liquid-live)).
+
+Which programs: Plasma's dialogs (`plasmashell`), `systemsettings`, `kcmshell6`, `kinfocenter`, `dolphin`, `konsole`, `kate`,
+`kwrite`, `ark`, `kcalc`, `kcharselect`, `filelight`, `kfind`, `kdialog`, `plasma-systemmonitor`, `kwalletmanager5`, `kmenuedit`,
+`keditfiletype`, `knewstuff-dialog6`, `plasma-welcome`, `xdg-desktop-portal-kde` (Flatpaks' file dialogs),
+`polkit-kde-authentication-agent-1`, `ksshaskpass`, `ksecretd`, `ksecretprompter` and `drkonqi`. `glass` in `[Windows]` of
+`~/.config/plasma-glassrc` replaces the list (see [Tuning](#tuning-the-glass-and-krunners-liquid-live)); a program that's running
+gets the glass at once and its rows as it's opened again.
+
+Gwenview, Okular and Spectacle aren't in it on purpose. Pictures and pages often have large areas in exactly a window's
+background colour (a screenshot of a KDE window in the dark scheme, white paper in the light one), and the wallpaper would show
+through those. With them in `glass`, that's what happens.
 
 In KWin's environment, `KWIN_LIQUID_GLASS_FROST=strength`,
 `KWIN_LIQUID_GLASS_BEVEL=width,refraction,dispersion,sharpness` and

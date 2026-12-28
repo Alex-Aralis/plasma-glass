@@ -8,6 +8,30 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-28: KDE's programs as glass
+
+The user: "can we apply these changes to apps like dolphin etc by changing the global KDE UI kit?" and "you can also install a
+basic set of kde utilities to test over like calc and anything else you think would make sense".
+
+- **The kits**: `GlassStyle` moved from System Settings into Breeze's widget style, which draws every KDE program made with Qt
+  Widgets; the QML ones had qqc2-desktop-style's patch already. The windows themselves needed only their names in the effect's
+  list. No program is patched. The list is in three places (effect, Breeze, qqc2-desktop-style), as each has to know it alone.
+- A widget style is made before the program has set its names, so Breeze goes by the file name of what's running. The style still
+  calls itself "breeze": Dolphin and others look for that name.
+- **Dolphin's view** paints its own selection when the style is "breeze": the highlight colour at 0.32. Its view gets a
+  highlight colour of its own that comes out as a lit row's 18 % at that share.
+- **Not Gwenview, Okular, Spectacle.** Tried with a screenshot of System Settings in Gwenview: all its background was glass, the
+  wallpaper showing through the picture. White pages in Okular are the same with a light scheme. A preview in Ark or a thumbnail
+  in Dolphin can still have it, on a small area.
+- **Rows were painted twice**: Qt asks for a row's background and then for each cell's, and both lit up. Hovered rows of
+  trees had 19 % and selected ones of tables 33 % of the text's colour, brighter than selected ones and no paper to the effect. It
+  had been so in File Associations since the day before; measured in a small program with every kind of view, as the
+  pictures alone didn't show it. The row's background lights only what's beside a tree's cells now.
+- **One-coloured icons of selected rows** came out white on light glass (BreezeLight, the file dialog): KIconLoader paints them in
+  the program's `HighlightedText`, which delegates ask for by themselves. In these programs that's the text's colour now; selected
+  text in a field is dark on blue with it.
+- With `[Windows] enabled=false` Dolphin is the same as with the stock Breeze, pixel for pixel.
+
 ## 2026-12-28: every list and menu in settings windows, without a scroll bar's track
 
 The user, with a picture of the Accessibility page (its list in blue rounded frames, beside it the scroll bar's column) and one

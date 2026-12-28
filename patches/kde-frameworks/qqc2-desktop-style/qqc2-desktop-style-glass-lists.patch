@@ -527,7 +527,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/CMakeLists.txt b/plugin/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/glassparts.cpp
 --- a/plugin/glassparts.cpp
 +++ b/plugin/glassparts.cpp
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,62 @@
 +/*
 +    SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-or-later
 +*/
@@ -537,6 +537,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/
 +#include <KConfig>
 +#include <KConfigGroup>
 +
++#include <QFileInfo>
 +#include <QGuiApplication>
 +
 +static bool isPlasma()
@@ -552,9 +553,19 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/
 +        const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
 +        const QStringList programs = windows.readEntry(
 +            "glass",
-+            QStringList{QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"), QStringLiteral("kinfocenter"), QStringLiteral("plasmashell")});
++            QStringList{
++                QStringLiteral("plasmashell"), QStringLiteral("systemsettings"), QStringLiteral("kcmshell6"),
++                QStringLiteral("kinfocenter"), QStringLiteral("dolphin"), QStringLiteral("konsole"), QStringLiteral("kate"),
++                QStringLiteral("kwrite"), QStringLiteral("ark"), QStringLiteral("kcalc"), QStringLiteral("kcharselect"),
++                QStringLiteral("filelight"), QStringLiteral("kfind"), QStringLiteral("kdialog"),
++                QStringLiteral("plasma-systemmonitor"), QStringLiteral("kwalletmanager5"), QStringLiteral("kmenuedit"),
++                QStringLiteral("keditfiletype"), QStringLiteral("knewstuff-dialog6"), QStringLiteral("plasma-welcome"),
++                QStringLiteral("xdg-desktop-portal-kde"), QStringLiteral("polkit-kde-authentication-agent-1"),
++                QStringLiteral("ksshaskpass"), QStringLiteral("ksecretd"), QStringLiteral("ksecretprompter"),
++                QStringLiteral("drkonqi")});
 +        const QString desktopFile = QGuiApplication::desktopFileName();
-+        return (programs.contains(QCoreApplication::applicationName(), Qt::CaseInsensitive) || programs.contains(desktopFile, Qt::CaseInsensitive)
++        const QString program = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
++        return (programs.contains(program, Qt::CaseInsensitive) || programs.contains(QCoreApplication::applicationName(), Qt::CaseInsensitive) || programs.contains(desktopFile, Qt::CaseInsensitive)
 +                || programs.contains(desktopFile.section(QLatin1Char('.'), -1), Qt::CaseInsensitive))
 +            && windows.readEntry("enabled", true)
 +            && KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"));

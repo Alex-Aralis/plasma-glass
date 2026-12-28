@@ -29,7 +29,7 @@
 #   tools/patch-dev.sh install [PKG...]  (root) put the patches in /etc/portage/patches and rebuild the
 #                                packages whose patch changed or that weren't rebuilt since (or the PKGs named)
 #
-# Packages: plasma-workspace, milou, kwin, plasma-desktop and systemsettings (kde-plasma), qqc2-desktop-style
+# Packages: plasma-workspace, milou, kwin, plasma-desktop, systemsettings and breeze (kde-plasma), qqc2-desktop-style
 # (kde-frameworks). Each has a single patch file; setup extracts
 # whole directories (DIRS below), so any file in them can be edited and refresh picks it up. To touch
 # another directory, add it to DIRS and re-run setup. The fixes for KDE and Qt bugs that aren't
@@ -39,20 +39,22 @@ set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 DEV="${XDG_CACHE_HOME:-$HOME/.cache}/plasma-glass/dev"
 DISTDIR=$(portageq envvar DISTDIR 2>/dev/null || echo /var/cache/distfiles)
-PKGS="plasma-workspace milou kwin plasma-desktop systemsettings qqc2-desktop-style"
+PKGS="plasma-workspace milou kwin plasma-desktop systemsettings breeze qqc2-desktop-style"
 CAT_plasma_workspace=kde-plasma CAT_milou=kde-plasma CAT_kwin=kde-plasma CAT_plasma_desktop=kde-plasma CAT_systemsettings=kde-plasma
-CAT_qqc2_desktop_style=kde-frameworks
+CAT_breeze=kde-plasma CAT_qqc2_desktop_style=kde-frameworks
 DIRS_plasma_workspace="krunner applets/notifications applets/systemtray shell"
 DIRS_milou="lib"
 DIRS_kwin="src"
 DIRS_plasma_desktop="kcms/keys runners/keys desktoppackage applets/kickoff applets/pager applets/showdesktop"
 DIRS_systemsettings="app"
+DIRS_breeze="kstyle"
 DIRS_qqc2_desktop_style="org.kde.desktop plugin"
 PATCH_plasma_workspace=plasma-workspace-tweaks.patch
 PATCH_milou=milou-section-headers.patch
 PATCH_kwin=kwin-window-behavior-tabs.patch
 PATCH_plasma_desktop=plasma-desktop-tweaks.patch
 PATCH_systemsettings=systemsettings-glass-sidebar.patch
+PATCH_breeze=breeze-glass-style.patch
 PATCH_qqc2_desktop_style=qqc2-desktop-style-glass-lists.patch
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

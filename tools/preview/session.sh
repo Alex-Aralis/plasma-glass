@@ -208,14 +208,14 @@ JS
         # SYSTEMSETTINGS_ENV: its environment, e.g. QT_PLUGIN_PATH=$(tools/patch-dev.sh kcm-keys) to load a
         # dev build of the Shortcuts page
         # shellcheck disable=SC2086
-        env ${SYSTEMSETTINGS_ENV:-} systemsettings "$1" ${2:+--args "$2"} >"$WORK/app.log" 2>&1 &
+        env ${SYSTEMSETTINGS_ENV:-} ${APP:-systemsettings} "$1" ${2:+--args "$2"} >"$WORK/app.log" 2>&1 &
         sleep 2
         # the size it opens at with no saved one is cramped: 1240x760 logical px, centred (when it appears, if it's slow: a click
         # meant for it would land on the wallpaper, and raise that over it)
         cat >"$WORK/size.js" <<JS
 let done = false;
 function size(w) {
-    if (done || !w.normalWindow || String(w.resourceClass).indexOf("systemsettings") < 0) return;
+    if (done || !w.normalWindow || String(w.resourceClass).indexOf("${APP:-systemsettings}") < 0) return;
     done = true;
     w.frameGeometry = {x: ($WIDTH / $SCALE - 1240) / 2, y: ($HEIGHT / $SCALE - 760) / 2, width: 1240, height: 760};
 }

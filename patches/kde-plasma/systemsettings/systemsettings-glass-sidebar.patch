@@ -1,16 +1,7 @@
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/CMakeLists.txt b/app/CMakeLists.txt
 --- a/app/CMakeLists.txt
 +++ b/app/CMakeLists.txt
-@@ -12,6 +12,8 @@
-     SidebarMode.h
-     ExternalAppModule.cpp
-     ExternalAppModule.h
-+    GlassStyle.cpp
-+    GlassStyle.h
-     kcmmetadatahelpers.h
-     MenuItem.cpp
-     MenuItem.h
-@@ -26,6 +28,7 @@
+@@ -26,6 +26,7 @@
  ecm_target_qml_sources(systemsettings SOURCES
      qml/CategoriesPage.qml
      qml/CategoryItem.qml
@@ -18,206 +9,26 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/CMakeLists.txt b/app/CMakeL
      qml/HamburgerMenuButton.qml
      qml/IntroPage.qml
      qml/Main.qml
-diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/GlassStyle.cpp b/app/GlassStyle.cpp
---- a/app/GlassStyle.cpp
-+++ b/app/GlassStyle.cpp
-@@ -0,0 +1,138 @@
-+/*
-+   SPDX-License-Identifier: LGPL-2.0-only
-+*/
-+
-+#include "GlassStyle.h"
-+
-+#include <KConfig>
-+#include <KConfigGroup>
-+
-+#include <QMenu>
-+#include <QPainter>
-+#include <QStyleOption>
-+
-+// How much of the text's colour a lit row has: the effect keeps just these two as glass (GlassSettings::readColors(), s_lit)
-+static constexpr double s_lit = 0.1, s_on = 0.18;
-+static constexpr double s_line = 0.15;
-+static constexpr int s_side = 6, s_above = 3; // what a menu's row has around Breeze's own (px)
-+static constexpr int s_scrollBar = 12; // as wide as the QML pages'
-+
-+bool GlassStyle::wanted()
-+{
-+    static const bool wanted = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"))
-+        && KConfig(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals).group(QStringLiteral("Windows")).readEntry("enabled", true);
-+    return wanted;
-+}
-+
-+static QColor ink(const QStyleOption *option, double share)
-+{
-+    QColor text = option->palette.color(QPalette::WindowText);
-+    text.setAlpha(qRound(share * 255));
-+    return text;
-+}
-+
-+int GlassStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
-+{
-+    switch (metric) {
-+    case PM_MenuHMargin:
-+    case PM_MenuVMargin:
-+        return 0;
-+    case PM_ScrollBarExtent:
-+        return s_scrollBar;
-+    default:
-+        return QProxyStyle::pixelMetric(metric, option, widget);
-+    }
-+}
-+
-+int GlassStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const
-+{
-+    // a tree's rows are lit from its edge, not from after their arrows
-+    return hint == SH_ItemView_ShowDecorationSelected ? 1 : QProxyStyle::styleHint(hint, option, widget, returnData);
-+}
-+
-+QSize GlassStyle::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
-+{
-+    const QSize own = QProxyStyle::sizeFromContents(type, option, size, widget);
-+    const auto row = type == CT_MenuItem ? qstyleoption_cast<const QStyleOptionMenuItem *>(option) : nullptr;
-+    return row && row->menuItemType != QStyleOptionMenuItem::Separator ? own + QSize(2 * s_side, 2 * s_above) : own;
-+}
-+
-+void GlassStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
-+{
-+    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && (element == PE_PanelItemViewRow || element == PE_IndicatorBranch)) {
-+        // a tree's arrows and what's behind them, without the highlight's colour
-+        QStyleOptionViewItem plain(*item);
-+        plain.state &= ~(State_Selected | State_MouseOver);
-+        QProxyStyle::drawPrimitive(element, &plain, painter, widget);
-+    } else if (element != PE_PanelItemViewItem) {
-+        QProxyStyle::drawPrimitive(element, option, painter, widget);
-+    }
-+    if (element != PE_PanelItemViewItem && element != PE_PanelItemViewRow) {
-+        return;
-+    }
-+    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
-+        element == PE_PanelItemViewItem && item && item->backgroundBrush.style() != Qt::NoBrush) {
-+        painter->fillRect(option->rect, item->backgroundBrush);
-+    }
-+    if (option->state & State_Enabled && option->state & (State_Selected | State_MouseOver)) {
-+        painter->fillRect(option->rect, ink(option, option->state & State_Selected ? s_on : s_lit));
-+    }
-+}
-+
-+void GlassStyle::drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
-+{
-+    if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); element == CE_ItemViewItem && item) {
-+        // its text and icon as if it weren't selected, which is for the highlight's colour
-+        QStyleOptionViewItem plain(*item);
-+        proxy()->drawPrimitive(PE_PanelItemViewItem, item, painter, widget);
-+        plain.state &= ~(State_Selected | State_MouseOver | (plain.state & State_Selected ? State_HasFocus : State_None));
-+        plain.backgroundBrush = Qt::NoBrush;
-+        QProxyStyle::drawControl(element, &plain, painter, widget);
-+        return;
-+    }
-+    const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
-+    if (element != CE_MenuItem || !row || row->menuItemType == QStyleOptionMenuItem::Separator) {
-+        QProxyStyle::drawControl(element, option, painter, widget);
-+        return;
-+    }
-+    if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
-+        painter->fillRect(row->rect, ink(row, row->state & State_Sunken ? s_on : s_lit));
-+    }
-+    if (widget && widget->property("glassLines").toBool() && row->rect.top() > 0) { // (showActionMenu())
-+        painter->fillRect(QRect(row->rect.left(), row->rect.top(), row->rect.width(), 1), ink(row, s_line));
-+    }
-+    QStyleOptionMenuItem plain(*row);
-+    plain.state &= ~(State_Selected | State_Sunken);
-+    plain.rect.adjust(s_side, s_above, -s_side, -s_above);
-+    QProxyStyle::drawControl(element, &plain, painter, widget);
-+}
-+
-+void GlassStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const
-+{
-+    const auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
-+    if (control != CC_ScrollBar || !bar) {
-+        QProxyStyle::drawComplexControl(control, option, painter, widget);
-+        return;
-+    }
-+    // just the handle, without a track or a line beside it
-+    if (bar->maximum <= bar->minimum) {
-+        return;
-+    }
-+    const bool pressed = bar->state & State_Sunken && bar->activeSubControls & SC_ScrollBarSlider;
-+    const bool hovered = bar->state & State_MouseOver;
-+    const double thickness = pressed || hovered ? 8 : 5;
-+    QRectF handle = proxy()->subControlRect(CC_ScrollBar, bar, SC_ScrollBarSlider, widget);
-+    if (bar->orientation == Qt::Horizontal) {
-+        handle = QRectF(handle.x(), bar->rect.center().y() + 0.5 - thickness / 2, handle.width(), thickness);
-+    } else {
-+        handle = QRectF(bar->rect.center().x() + 0.5 - thickness / 2, handle.y(), thickness, handle.height());
-+    }
-+    painter->save();
-+    painter->setRenderHint(QPainter::Antialiasing);
-+    painter->setPen(Qt::NoPen);
-+    painter->setBrush(ink(bar, pressed ? 0.6 : hovered ? 0.45 : 0.3));
-+    painter->drawRoundedRect(handle, thickness / 2, thickness / 2);
-+    painter->restore();
-+}
-+
-+#include "moc_GlassStyle.cpp"
-diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/GlassStyle.h b/app/GlassStyle.h
---- a/app/GlassStyle.h
-+++ b/app/GlassStyle.h
-@@ -0,0 +1,28 @@
-+/*
-+   plasma-glass: the application's style while its windows are Liquid Glass. Lists, menus and scroll bars of widgets (the
-+   menu, and pages that aren't QML) look like parts of the glass, as the sidebar's rows do (qml/GlassPart.qml), and as those
-+   of QML pages do in our patch to qqc2-desktop-style.
-+
-+   SPDX-License-Identifier: LGPL-2.0-only
-+*/
-+
-+#pragma once
-+
-+#include <QProxyStyle>
-+
-+class GlassStyle : public QProxyStyle
-+{
-+    Q_OBJECT
-+public:
-+    using QProxyStyle::QProxyStyle;
-+
-+    // As the Liquid Glass effect has it (GlassSettings), when this was started
-+    static bool wanted();
-+
-+    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override;
-+    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *returnData) const override;
-+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override;
-+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
-+    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
-+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const override;
-+};
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.cpp b/app/SidebarMode.cpp
 --- a/app/SidebarMode.cpp
 +++ b/app/SidebarMode.cpp
-@@ -7,6 +7,7 @@
- 
- #include "SidebarMode.h"
- 
-+#include "GlassStyle.h"
- #include "MenuItem.h"
- #include "MenuModel.h"
- #include "MenuProxyModel.h"
-@@ -271,6 +272,7 @@
+@@ -271,6 +271,7 @@
      // but at that time the underlying surface has already been created where setting this
      // flag makes no difference anymore (Bug 385311)
      menu->setAttribute(Qt::WA_TranslucentBackground);
-+    menu->setProperty("glassLines", true); // plasma-glass: a hairline between its rows (GlassStyle)
++    menu->setProperty("glassLines", true); // plasma-glass: a hairline between its rows (GlassStyle in our patch to Breeze)
  
      const QStringList actionList{QStringLiteral("highlight_changes"),
                                   QStringLiteral("show_irrelevant_modules"),
-@@ -504,6 +506,11 @@
+@@ -504,6 +505,13 @@
      return d->moduleView->headerHeight();
  }
  
 +bool SidebarMode::glass() const
 +{
-+    return GlassStyle::wanted();
++    static const bool glass = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"))
++        && KConfig(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals).group(QStringLiteral("Windows")).readEntry("enabled", true);
++    return glass;
 +}
 +
  qreal SidebarMode::devicePixelRatio() const
@@ -243,38 +54,6 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.h b/app/Sidebar
  
      bool defaultsIndicatorsVisible() const;
      void toggleDefaultsIndicatorsVisibility();
-diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/main.cpp b/app/main.cpp
---- a/app/main.cpp
-+++ b/app/main.cpp
-@@ -11,6 +11,8 @@
- #include <KCrash>
- #include <QApplication>
- #include <QCommandLineParser>
-+#include <QStyle>
-+#include <QStyleFactory>
- #include <QSurfaceFormat>
- 
- #include <KDBusService>
-@@ -19,6 +21,7 @@
- #include <KWindowSystem>
- #include <iostream>
- 
-+#include "GlassStyle.h"
- #include "SettingsBase.h"
- #include "kcmmetadatahelpers.h"
- 
-@@ -53,6 +56,11 @@
-     // The ki18n application domain must be set before we make any i18n() calls.
-     KLocalizedString::setApplicationDomain(QByteArrayLiteral("systemsettings"));
- 
-+    // plasma-glass
-+    if (GlassStyle::wanted()) {
-+        QApplication::setStyle(new GlassStyle(QStyleFactory::create(QApplication::style()->name())));
-+    }
-+
-     KAboutData aboutData;
- 
-     if (mode == SidebarMode::InfoCenter) {
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/app/qml/CategoriesPage.qml
 --- a/app/qml/CategoriesPage.qml
 +++ b/app/qml/CategoriesPage.qml
