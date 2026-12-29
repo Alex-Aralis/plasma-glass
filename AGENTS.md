@@ -107,7 +107,8 @@ Each has its story in HISTORY.md.
   (`GlassSettings::papers`) is. Lit rows are papers too: `s_lit`, `GlassPart.qml` (in the patches for systemsettings and for
   qqc2-desktop-style) and `breezeglassstyle.cpp` (widgets, in Breeze's) have the same shares, and nothing fades between them. A
   row painted twice is no paper any more. A lit part of a header and an open row below it are the same grey: keep the line between
-  them uncovered (`aboveLine`).
+  them on top (`GlassLine.qml`). Never lay a line over another: at 1.1 they come out two rows thick. Look at floating, maximized
+  and tiled windows.
 - Windows have corners of 20 px: at the end of a bar nothing sits in them (`clearCorners()` in Breeze's patch, `ToolBar.qml` in
   qqc2-desktop-style's), and what lights up there is a pill, not a frame with small corners of its own. A scroll bar's handle
   stops where the curve begins, 17 px from the edge (`clearOfCorners()`, `ScrollBar.qml`'s `__room`); shorten the bar, not what's

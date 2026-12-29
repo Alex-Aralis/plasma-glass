@@ -16,10 +16,15 @@ contrast between these sections".
 - The header has a line at its bottom all along, seen under the page's title; since the field reached the window's edges it lay
   over it. And the field was lit whenever it had the keyboard's focus, which it has from the start: 10 % on a header's
   background comes out as the same grey as an open row's 18 % on a view's (49, 53, 63 and 48, 53, 63).
-- Now both: the field and "Back" end above the line (the header's `bottomPadding` 1), and the field is lit under the pointer
+- Now both: the line lies on top of the field and of "Back" (`GlassLine.qml`), and the field is lit under the pointer
   only, its cursor showing the focus. At rest the header is one shade across the window, as is the line.
 - With the pointer on the field both are lit again and the line stood out by 13 levels of 255 instead of 23 to 30: it's lit with the
-  part above it then (23 % of the text's colour, `aboveLine` in `GlassPart.qml`), 24 levels.
+  part above it then (23 % of the text's colour), 24 levels.
+- The user, of the first version: "hovering the search field produced a double thickness divider". The field ended above the
+  header's own line and drew a lit one over it, a `Rectangle` from 45 px down: 49.5 at a scale of 1.1, half way between two rows,
+  and in maximized and tiled windows it filled both. It had been hovered in a floating window only. There's one line now, the
+  same `Separator` with the same anchors as the header's own, which changes its colour. Measured maximized, tiled and
+  floating, and at 1, 1.25 and 1.5: on the same rows as the page's.
 - Maximized, the line's left half was a pixel lower than the right one. The menu bars' padding of the day before did that: System
   Settings has an empty menu bar, 0 px high in Breeze, which got 4 px, a darker strip above the header and 4.4 px at a scale of
   1.1. A menu bar with nothing in it has no padding now (`PM_MenuBarVMargin`).
