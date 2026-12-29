@@ -8,6 +8,22 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-29: a line between System Settings' search field and its list
+
+The user, with a dashed red line drawn between the search field and the open "Quick Settings" row: "there should be a divider or
+contrast between these sections".
+
+- The header has a line at its bottom all along, seen under the page's title; since the field reached the window's edges it lay
+  over it. And the field was lit whenever it had the keyboard's focus, which it has from the start: 10 % on a header's
+  background comes out as the same grey as an open row's 18 % on a view's (49, 53, 63 and 48, 53, 63).
+- Now both: the field and "Back" end above the line (the header's `bottomPadding` 1), and the field is lit under the pointer
+  only, its cursor showing the focus. At rest the header is one shade across the window, as is the line.
+- With the pointer on the field both are lit again and the line stood out by 13 levels of 255 instead of 23 to 30: it's lit with the
+  part above it then (23 % of the text's colour, `aboveLine` in `GlassPart.qml`), 24 levels.
+- Maximized, the line's left half was a pixel lower than the right one. The menu bars' padding of the day before did that: System
+  Settings has an empty menu bar, 0 px high in Breeze, which got 4 px, a darker strip above the header and 4.4 px at a scale of
+  1.1. A menu bar with nothing in it has no padding now (`PM_MenuBarVMargin`).
+
 ## 2026-12-28: scroll bars end where the corner begins
 
 The user, with a picture of Dolphin scrolled to the end, the handle's lower end circled: "this scrollbar is a bit weird".

@@ -12,7 +12,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
 --- a/kstyle/breezeglassstyle.cpp
 +++ b/kstyle/breezeglassstyle.cpp
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,416 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
@@ -199,8 +199,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        return s_scrollBar;
 +    case PM_MenuBarHMargin:
 +        return s_menuBarSide;
-+    case PM_MenuBarVMargin:
-+        return s_menuBarAbove;
++    case PM_MenuBarVMargin: {
++        // (an empty one, as System Settings has, takes no room, or there's a strip above the window's header)
++        const QList<QAction *> actions = widget ? widget->actions() : QList<QAction *>();
++        return std::any_of(actions.begin(), actions.end(), [](const QAction *action) { return action->isVisible(); }) ? s_menuBarAbove : 0;
++    }
 +    default:
 +        return QProxyStyle::pixelMetric(metric, option, widget);
 +    }

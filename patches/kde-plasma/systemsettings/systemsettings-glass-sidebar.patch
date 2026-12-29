@@ -57,20 +57,21 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/SidebarMode.h b/app/Sidebar
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/app/qml/CategoriesPage.qml
 --- a/app/qml/CategoriesPage.qml
 +++ b/app/qml/CategoriesPage.qml
-@@ -22,6 +22,12 @@
+@@ -22,6 +22,13 @@
      header: Kirigami.AbstractApplicationHeader {
          id: pageHeader
  
-+        // plasma-glass: its parts reach its edges (GlassPart.qml)
++        // plasma-glass: its parts reach its edges (GlassPart.qml), but for the line at its bottom: lit, the search field
++        // is the same grey as the open row, and they'd be one without it
 +        Binding on leftPadding { when: systemsettings.glass; value: 0 }
 +        Binding on rightPadding { when: systemsettings.glass; value: 0 }
 +        Binding on topPadding { when: systemsettings.glass; value: 0 }
-+        Binding on bottomPadding { when: systemsettings.glass; value: 0 }
++        Binding on bottomPadding { when: systemsettings.glass; value: 1 }
 +
          // TODO Plasma 6.6 align size to grid
          height: Math.round((sizeHelper.implicitHeight + Kirigami.Units.smallSpacing * 2) * systemsettings.devicePixelRatio) / systemsettings.devicePixelRatio
  
-@@ -38,7 +44,7 @@
+@@ -38,7 +45,7 @@
              // FIXME: left and right anchors shouldn't be needed here, but if
              // they're removed, the layout doesn't span the full width
              anchors.fill: parent
@@ -79,7 +80,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
  
              Keys.onDownPressed: event => {
                  categoryView.currentIndex = 0;
-@@ -50,6 +56,31 @@
+@@ -50,6 +57,33 @@
  
                  focus: !Kirigami.InputMethod.willShowOnActive
                  Layout.fillWidth: true
@@ -89,7 +90,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
 +                Component {
 +                    id: glassPart
 +                    GlassPart {
-+                        lit: searchField.hovered || searchField.activeFocus || hamburgerMenuButton.hovered
++                        // (not with the keyboard's focus, which it has from the start: its cursor shows that)
++                        lit: searchField.hovered || hamburgerMenuButton.hovered
++                        aboveLine: true
 +                    }
 +                }
 +                Component.onCompleted: {
@@ -111,7 +114,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoriesPage.qml b/ap
                  onTextChanged: {
                      systemsettings.searchModel.filterRegExp = text;
                  }
-@@ -72,6 +103,19 @@
+@@ -72,6 +106,19 @@
              HamburgerMenuButton {
                  id: hamburgerMenuButton
  
@@ -185,7 +188,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/CategoryItem.qml b/app/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/GlassPart.qml b/app/qml/GlassPart.qml
 --- a/app/qml/GlassPart.qml
 +++ b/app/qml/GlassPart.qml
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,33 @@
 +/*
 +   plasma-glass: one of the parts the sidebar is divided into while its window is glass, as a notification's buttons
 +   are: no frame of its own, it reaches to the glass's edge or the next part, and is lit under the pointer (or with the
@@ -201,10 +204,19 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/GlassPart.qml b/app/qml
 +Rectangle {
 +    property bool lit: false
 +    property bool on: false
++    property bool aboveLine: false // in a header, whose line is right below it
 +
 +    // The effect keeps these two as glass (GlassSettings::readColors(), s_lit): the same shares there, and no
 +    // fading from one to the other
 +    color: on ? shade(0.18) : lit ? shade(0.1) : "transparent"
++
++    // That line is hardly brighter than the part when it's lit, with a lit row on the line's other side: so it's lit too
++    Rectangle {
++        anchors { left: parent.left; right: parent.right; top: parent.bottom }
++        height: 1
++        visible: parent.aboveLine && (parent.lit || parent.on)
++        color: parent.shade(0.23)
++    }
 +
 +    function shade(share: real): color {
 +        return Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, share);
@@ -256,16 +268,17 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/HamburgerMenuButton.qml
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/app/qml/SubCategoryPage.qml
 --- a/app/qml/SubCategoryPage.qml
 +++ b/app/qml/SubCategoryPage.qml
-@@ -24,12 +24,19 @@
+@@ -24,12 +24,20 @@
      header: Kirigami.AbstractApplicationHeader {
          id: pageHeader
  
-+        // plasma-glass: its parts reach its edges (GlassPart.qml), and it's as high as the other page's
++        // plasma-glass: its parts reach its edges (GlassPart.qml) and the line at its bottom, and it's as high as the
++        // other page's
 +        Binding on preferredHeight { when: systemsettings.glass; value: mainColumn.header.height }
 +        Binding on leftPadding { when: systemsettings.glass; value: 0 }
 +        Binding on rightPadding { when: systemsettings.glass; value: 0 }
 +        Binding on topPadding { when: systemsettings.glass; value: 0 }
-+        Binding on bottomPadding { when: systemsettings.glass; value: 0 }
++        Binding on bottomPadding { when: systemsettings.glass; value: 1 }
 +
          contentItem: RowLayout {
              id: rowLayout
@@ -277,7 +290,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/a
  
              Keys.onDownPressed: event => {
                  subCategoryView.currentIndex = 0;
-@@ -46,6 +53,21 @@
+@@ -46,6 +54,22 @@
                  Layout.fillWidth: true
                  padding: Kirigami.Units.smallSpacing
  
@@ -287,6 +300,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/a
 +                    GlassPart {
 +                        lit: backButton.hovered || backButton.visualFocus
 +                        on: backButton.down
++                        aboveLine: true
 +                    }
 +                }
 +                Component.onCompleted: {
@@ -299,7 +313,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/a
                  // Uncomment once QQC2.ToolButton can force-left-align its contents
                  // text: subCategoryColumn.title
                  // icon.name: LayoutMirroring.enabled ? "go-previous-symbolic-rtl" : "go-previous-symbolic"
-@@ -96,7 +118,7 @@
+@@ -96,7 +120,7 @@
                  Layout.fillHeight: true
                  // Don't be too short when the back and burger buttons aren't visible
                  Layout.minimumHeight: Math.max(backButton.implicitHeight, hamburgerMenuButton.implicitHeight)
@@ -308,7 +322,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/app/qml/SubCategoryPage.qml b/a
                  level: 3
                  text: subCategoryColumn.title
                  verticalAlignment: Text.AlignVCenter
-@@ -107,7 +129,7 @@
+@@ -107,7 +131,7 @@
              HamburgerMenuButton {
                  id: hamburgerMenuButton
  
