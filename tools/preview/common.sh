@@ -17,6 +17,7 @@
 #                      preview's KWin takes the installed one, as yours does, if there is one
 #   GLASS="Group/key=value ..."  settings for the glass over your plasma-glassrc, e.g. "Rim/followPointer=true"
 #                      (GLASSRC=default: over the defaults, without yours)
+#   DATA=path          a data dir before the installed ones, e.g. with an edited widget in plasma/plasmoids/ID
 #   SWITCH="FROM TO"   global themes (krunner.sh): KRunner starts on FROM, then TO is applied with its
 #                      results showing, as KDE's Dark Mode switch does; OUT-before.png is just before,
 #                      e.g. SWITCH="plasma-glass.liquid-glass plasma-glass.liquid-glass-light"
@@ -84,6 +85,7 @@ PY
     name="$STYLE"
     case "$STYLE" in
         repo|repo-light|repo-dark-frost)
+            install -D -m 644 "$REPO/theme/icons/plasmaglass-app-grid-symbolic.svg" "$WORK/data/icons/hicolor/scalable/places/plasmaglass-app-grid-symbolic.svg"
             d="$WORK/data/plasma/desktoptheme/liquid-glass"  # generate.py writes all three styles from here
             mkdir -p "$d" && cp "$REPO/theme/liquid-glass/generate.py" "$d/" && python3 "$d/generate.py" >/dev/null
             name="liquid-glass${STYLE#repo}" ;;
@@ -120,7 +122,7 @@ run_session() {
     PREVIEW_SOCK="wl-plasma-glass-preview-$$"
     env -u DISPLAY -u XAUTHORITY WAYLAND_DISPLAY="$PREVIEW_SOCK" PREVIEW_SOCK="$PREVIEW_SOCK" \
     XDG_DATA_HOME="$WORK/data" XDG_STATE_HOME="$WORK/state" \
-    XDG_DATA_DIRS="$HOME/.local/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
+    XDG_DATA_DIRS="${DATA:+$DATA:}$HOME/.local/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
     EMBEDSEARCH_NO_REINDEX=1 WORK="$WORK" HERE="$HERE" \
         dbus-run-session ${DBUS_CONFIG:+--config-file="$DBUS_CONFIG"} -- sh "$HERE/session.sh" "$@"
 }

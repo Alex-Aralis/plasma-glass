@@ -8,6 +8,36 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: icons in the middle of what's lit
+
+The user, about the version below: "some of the icons don't look quite centered, also the highlights could be a smidge wider".
+
+- Measured in pictures at scale 1.1 (`tools/preview/centred.py`, new: how far the drawing is off the middle of what's lit, in pixels
+  of the screen, before and now):
+
+  | | off centre | lit | now off centre | now lit |
+  |---|---|---|---|---|
+  | start menu, floating | 1.4 | 36 | 0.5 | 39 |
+  | start menu, docked | 1.9 | 45 | 0 | 48 |
+  | volume, Bluetooth | 0.5 | 35 | 0 | 40 |
+  | Wi-Fi | 1.0 | 36 | 0 | 40 |
+  | update icon | 0.5 | 33 | 0 | 40 |
+  | clock | 0 | 66 | 0 | 66 |
+  | Show Desktop | 2.5 | 41 | 0.5 | 41 |
+
+  Up and down it's half a pixel floating (24 px in 35) and none docked (24 in 34).
+- 7 px on either side of an icon instead of 5. The applets stretched their highlight out of their own cells before, each with its own
+  sums, and the icon stayed behind; now the panel makes the cell as wide as what's lit and the icon is in the middle of that.
+- The start menu's icon was drawn half a unit off the middle of its own picture, to the right and up. The update widget's icon was tied to
+  the left of its cell (fixed there, in gentoo-maint).
+- What was left was rounding: KSvg draws 36.4 px as 36, from between two pixels, so a pixel was missing on the left. In the tray and
+  around single icons the highlight starts on a whole pixel now. At the panel's ends it starts at the glass's edge, hence the 0.5.
+- The clock got 2 px more on either side for a moment; it had 9 already, and its text went off centre. It keeps its own.
+- The update icon is 42 px from the tray's first one, which are 40 apart; with whole cells side by side it was 47. An icon's highlight
+  reaches halfway to the next applet for that, and the tray has no 4 px of its own beside its icons any more.
+- The taskbar's buttons are 1 px wider on either side. The clock, the pager and other styles are as before (Breeze's to the pixel);
+  looked at with 44 px, on the left edge (its round ends are new: `open-item-top-end`, `-bottom-end`), from right to left, light, at 1 and 1.5.
+
 ## 2026-12-30: lit from edge to edge
 
 The user, with a picture of the version as high as the panel (below: tried) and a red line round the volume icon's right edge, where

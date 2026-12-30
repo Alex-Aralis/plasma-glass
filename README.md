@@ -408,15 +408,16 @@ refreshed.
     the style's `docked` pieces where the style has them (Liquid Glass: no rim)
   - the item whose popup is open (start menu, tray icons with the plasma-workspace patch, Show Desktop) has no line at the
     panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: the
-    panel's whole height, lit). With one, an icon gets the room for it: 5 px on either side in the tray (at least; the icon spacing in
-    its settings can be more), and 4 around the start menu's button and applets that are only an icon. The item at the panel's end is
-    lit to the screen's edge, or at a floating panel's round end with `open-item-left-end` or `-right-end`, which fill it
+    panel's whole height, lit). With one, the panel gives an applet that's only an icon a cell to match, the icon in the middle of
+    it with 7 px on either side, and so does the tray (at least; the icon spacing in its settings can be more). The cell of the
+    applet at the panel's end goes on to the screen's edge, or at a floating panel's round end to the glass's, where
+    `open-item-left-end`, `-right-end`, `-top-end` or `-bottom-end` fills it
   - the pager draws windows in the shape they have, a little off its desktops' edges, in a style that says how round to draw a
     round one (its frames' inset hints; Liquid Glass does): square when maximized, full screen or frameless and in corners at an
     edge of the screen, otherwise round
   - the start menu (Kickoff) at either end of a panel: its icon sits halfway between the glass's edge and
     the next applet, and moves with the edge as a floating panel docks (stock leaves it where it was, so
-    docked it sat 23 px from the screen's edge and 13 from the pager); its highlight while open moves with it.
+    docked it sat 23 px from the screen's edge and 13 from the pager); in a style with an `open-item` it's in the middle of its cell.
     The first tab in its footer reaches out to the popup's side in a style with a highlight for the popup's round corner
     (`south-active-tab-left-end` or `-right-end`; Liquid Glass's follows it, 4 px off it). Other styles look as before
   - System Settings' Shortcuts page opens on an action: `systemsettings kcm_keys --args "kwin Maximize

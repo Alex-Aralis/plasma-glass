@@ -507,7 +507,7 @@ def tasks_svg():
               "progress": ("active", {"color": "PositiveText", "opacity": 0.36})}
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
     for i, (prefix, (state, more)) in enumerate(states.items()):
-        parts.append(lit(prefix, 0, i * 50, state, (1, 0), (4, 4, 4, 4), square=True, **more))  # (2 px between windows)
+        parts.append(lit(prefix, 0, i * 50, state, (1, 0), (4, 4, 5, 5), square=True, **more))  # (2 px between windows)
     # two dots between the icon and the glass's edge (they're anchored to that)
     dot = lambda x, y: f'<circle cx="{x}" cy="{y}" r="1.25" class="ColorScheme-Text" style="fill:currentColor;fill-opacity:0.8"/>'
     mid = 2
@@ -543,13 +543,15 @@ def tabbar_svg():
     # are a pixel shorter than the corner; the tab's are as high as fits its footer)
     end = round_corner(PANEL_R, w=PANEL_R - 1, h=PANEL_R - 1)
     tab = matched_corner(R, LIT_GAP, w=40, h=30)
-    for i, (side, other) in enumerate((("left", "right"), ("right", "left"))):
-        inset = (LIT_GAP, LIT_GAP, 3, LIT_GAP) if side == "left" else (3, LIT_GAP, LIT_GAP, LIT_GAP)
-        parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", (0,) * 4, {f"top{side}": end, f"bottom{side}": end}, SQUARE))
+    for i, (side, corners) in enumerate({"left": ("topleft", "bottomleft"), "right": ("topright", "bottomright"),
+                                         "top": ("topleft", "topright"), "bottom": ("bottomleft", "bottomright")}.items()):
+        parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", (0,) * 4, dict.fromkeys(corners, end), SQUARE))
         parts.append(margins(f"open-item-{side}-end", 160, 100 * i, 4, 4, 4, 4))
+    for i, side in enumerate(("left", "right")):
+        inset = (LIT_GAP, LIT_GAP, 3, LIT_GAP) if side == "left" else (3, LIT_GAP, LIT_GAP, LIT_GAP)
         parts.append(lit_frame(f"south-active-tab-{side}-end", 190, 100 * i, "active", inset, {f"bottom{side}": tab}, round_corner(LIT_R)))
         parts.append(margins(f"south-active-tab-{side}-end", 270, 100 * i, 10, 10, 6, 6))
-    return standalone(parts, 300, 250)
+    return standalone(parts, 300, 400)
 
 
 # ---------------------------------------------------------------------------- variants
