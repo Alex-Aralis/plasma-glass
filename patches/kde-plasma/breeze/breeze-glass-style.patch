@@ -13,7 +13,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.cpp b/kstyle/breezeglasscorner.cpp
 --- a/kstyle/breezeglasscorner.cpp
 +++ b/kstyle/breezeglasscorner.cpp
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,144 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
@@ -129,6 +129,25 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.cpp b/
 +    return path;
 +}
 +
++QRectF evened(const QRectF &rect, const QRectF &window)
++{
++    static constexpr double s_most = 3;
++    if (window.isEmpty()) {
++        return rect;
++    }
++    double left = rect.left() - window.left(), top = rect.top() - window.top();
++    double right = window.right() - rect.right(), bottom = window.bottom() - rect.bottom();
++    for (double *side : {&left, &right}) {
++        for (double *end : {&top, &bottom}) {
++            const double far = std::max(*side, *end), near = std::min(*side, *end);
++            if (near >= 0 && far <= s_beside && far - near <= s_most) {
++                *side = *end = far;
++            }
++        }
++    }
++    return QRectF(QPointF(window.left() + left, window.top() + top), QPointF(window.right() - right, window.bottom() - bottom));
++}
++
 +void draw(QPainter *painter, const QRectF &rect, qreal radius, const QRectF &window)
 +{
 +    if (window.isEmpty()) {
@@ -142,7 +161,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.cpp b/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.h b/kstyle/breezeglasscorner.h
 --- a/kstyle/breezeglasscorner.h
 +++ b/kstyle/breezeglasscorner.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,34 @@
 +/*
 + * plasma-glass: a button in a round corner of its window follows it there, and only there: the one corner it has beside the
 + * window's is drawn as the glass's own outline, moved in by the gap between them. Its others stay as Breeze has them.
@@ -169,6 +188,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.h b/ks
 +// A frame's outline with corners of that radius, but for those beside one of the window's
 +QPainterPath frame(const QRectF &rect, qreal radius, const QRectF &window);
 +
++// The same rectangle, or a bit less of it: beside a corner of the window as far from one of its edges as from the other, or the two
++// curves couldn't keep their distance. For what's lit without a frame, in a layout that's a few px off
++QRectF evened(const QRectF &rect, const QRectF &window);
++
 +// The same with the painter's pen and brush, or its plain rounded rectangle without a window
 +void draw(QPainter *painter, const QRectF &rect, qreal radius, const QRectF &window);
 +
@@ -176,7 +199,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.h b/ks
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
 --- a/kstyle/breezeglassstyle.cpp
 +++ b/kstyle/breezeglassstyle.cpp
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,431 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
@@ -210,11 +233,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +static constexpr int s_side = 6, s_above = 3; // what a menu's row has around Breeze's own (px)
 +static constexpr double s_radius = 5; // what's lit and isn't a row: as round as Breeze's frames
 +static constexpr int s_scrollBar = 12; // as wide as the QML pages'
-+// Windows have corners of 20 px (plasma-glassrc's [Windows] radius). What's lit at the end of a bar is at least this far from the
-+// window's edge, so that it can follow the corner (breezeglasscorner.h) instead of being cut by it; and what's written there keeps
-+// out of it
-+static constexpr int s_menuBarSide = 8, s_menuBarAbove = 2, s_litInMenuBar = 2;
-+static constexpr int s_barSide = 8, s_barBelow = 4;
++// Windows have corners of 20 px (plasma-glassrc's [Windows] radius). What's lit at the end of a bar follows them
++// (breezeglasscorner.h), which takes as much room beside it as above or below it: 4 px in a menu bar, and 5 beside Kate's tabs, which
++// have one more below them. What's written there without a button around it keeps out of the corner
++static constexpr int s_menuBarSide = 4, s_menuBarAbove = 2, s_litInMenuBar = s_menuBarSide - s_menuBarAbove;
++static constexpr int s_barSide = 8, s_barBelow = 4, s_barBesideTabs = 5;
 +static constexpr int s_terminalBelow = 9;
 +// a scroll bar's end from the window's edge, or a menu's: with Breeze's 3 px its handle stops where the curve begins
 +static constexpr int s_scrollBarEnd = 14, s_scrollBarEndInMenu = 6;
@@ -328,7 +351,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    } else if (widget->objectName() == QLatin1String("KateCentralWidget") && widget->layout() && widget->layout()->count() > 0) {
 +        // Kate's and KWrite's: the tool views' buttons, and the editor's
 +        if (QLayout *bar = widget->layout()->itemAt(widget->layout()->count() - 1)->layout()) {
-+            bar->setContentsMargins(s_barSide, 0, s_barSide, s_barBelow);
++            const bool mirrored = widget->isRightToLeft();
++            bar->setContentsMargins(mirrored ? s_barSide : s_barBesideTabs, 0, mirrored ? s_barBesideTabs : s_barSide, s_barBelow);
 +        }
 +    }
 +}
@@ -421,7 +445,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    painter->setRenderHint(QPainter::Antialiasing);
 +    painter->setPen(Qt::NoPen);
 +    painter->setBrush(color);
-+    GlassCorner::draw(painter, rect, s_radius, window);
++    GlassCorner::draw(painter, GlassCorner::evened(rect, window), s_radius, window);
 +    painter->restore();
 +}
 +

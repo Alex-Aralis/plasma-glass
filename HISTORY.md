@@ -8,6 +8,17 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: as far from the side as from the top
+
+The user, with a picture of KCalc's open "File" menu: "this is the right idea but seem like it isn't properly maintaining the gap".
+
+- "File" was 8 px from the window's side and 4 from its top, from when it was a pill, and no curve keeps its distance between those
+  two. It's 4 and 4 now. Measured in a picture: 3.1 px from the rim at the side and above, 3.0 to 3.4 around the corner.
+- A Breeze that logs whatever it draws in a window's corner, in all the glass programs, showed the others: toolbars and dialogs had 6 and 6 all
+  along; all menu bars 8 and 4, Kate's tabs at the bottom 8 and 5 (now 5 and 5), its status buttons 8 and 9, System Monitor's
+  "Tools" 4 and 6. The last two are the programs' own, so what's lit there gives up the px that are too many (`evened()`).
+- Left: Plasma Welcome's footer, 10 and 6. Its buttons have frames, and one can't be cut on one side only.
+
 ## 2026-12-30: small corners again, but for the one in the window's corner
 
 The user, of the pills below, the same day: "I don't like the pill thing. would rather see a matched squircle bottom right corner on

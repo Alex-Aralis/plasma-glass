@@ -118,8 +118,10 @@ Each has its story in HISTORY.md.
   corner on the button instead of a whole pill"). Only the one corner of a button or field that lies in a window's corner follows
   it, as the effect's own curve moved in by the gap (`breezeglasscorner.cpp` in Breeze's patch; outline.glsl's `softBox()`, so
   change them together). What draws a frame there passes `GlassCorner::window()` on; for QML `glassWindow()` in
-  qqc2-desktop-style's `kquickstyleitem.cpp` says where the window is. Maximized windows have square corners and so do their
-  buttons; a tiled one's buttons keep the curve, as Qt doesn't tell a program that it's tiled.
+  qqc2-desktop-style's `kquickstyleitem.cpp` says where the window is. It can only keep its distance if the button is as far from
+  one edge as from the other: give bars such margins (`GlassCorner::evened()` takes a few px off what's lit where a program doesn't).
+  Maximized windows have square corners and so do their buttons; a tiled one's buttons keep the curve, as Qt doesn't tell a program
+  that it's tiled.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.
