@@ -122,10 +122,14 @@ Each has its story in HISTORY.md.
   one edge as from the other: give bars such margins (`GlassCorner::evened()` takes a few px off what's lit where a program doesn't).
   Maximized windows have square corners and so do their buttons; a tiled one's buttons keep the curve, as Qt doesn't tell a program
   that it's tiled.
-- On the panel and in Plasma's popups it's the same: 5 px, and what's in the glass's own corner follows it, 4 px off all round
-  (`lit_frame()` and `matched_corner()` in generate.py: the item at a floating panel's end, the start menu's first tab). The frame starts at
-  the glass's edge and holds the gap itself, so whatever draws it has to reach out to there (plasma-desktop's patch). Rows of
-  tiles that are higher than the frame lie over each other, a bright line: on a 32 px panel two of 15 px fit.
+- On the panel what's lit fills it from edge to edge, square, without a rim ("use this version instead", of a picture of that), at
+  the end up to the screen's edge or the glass's round end. "make sure to properly pad the icons so they don't impinge": what's lit
+  never reaches a neighbour's icon, and leaves its own about 5 px on every side. Look at the widest icon (Bluetooth connected, with
+  its dots) beside a lit one, and at the update icon beside the tray, whose cell is no wider than itself.
+- Tabs in Plasma's popups have 5 px, and what's in the popup's own corner follows it, 4 px off all round (`matched_corner()` in
+  generate.py: the start menu's first tab). Such a frame, and the one at the panel's round end, starts at the glass's edge, so
+  whatever draws it has to reach out to there (plasma-desktop's patch). Rows of tiles that are higher than the frame lie over each
+  other, a bright line: on a 32 px panel two of 15 px fit.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.

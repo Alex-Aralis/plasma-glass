@@ -7,7 +7,7 @@ Three styles come out of one run: "Liquid Glass" (follows your colour scheme) ne
 ../liquid-glass-dark-frost.
 
 Drawn here: dialogs/background (KRunner, Kickoff, the calendar and other popups), the panel's
-background (the same glass as a bar, floating or docked), the pills on it (tasks, the pager's desktops, the
+background (the same glass as a bar, floating or docked), what's lit on it (tasks, the pager's desktops, the
 item whose popup is open) and the popups' scrollbars, search fields, tabs, list highlights and header
 bands; every other element falls back to the default Breeze style. Base colours follow the active colour scheme.
 
@@ -435,17 +435,18 @@ def viewitem_svg():
 
 
 # What's lit on the panel and in the popups' tab bars, in the text colour like the list highlights, where Breeze has blue boxes
-# with a line along one edge; with the buttons' small corners. A style's file stands in for all of Breeze's, so all its elements
-# are here (but for the left, top and right panels' own, which fall back to these).
-PILL_R = BUTTON_R
-PILL_GAP = 4             # from the glass's edge, as the pager's desktops keep off it
+# with a line along one edge. On the panel it fills the glass from edge to edge, square, without a rim (it would double the
+# glass's own); a popup's tab keeps off the edges and has the buttons' small corners. A style's file stands in for all of
+# Breeze's, so all its elements are here (but for the left, top and right panels' own, which fall back to these).
+LIT_R = BUTTON_R
+LIT_GAP = 4              # a tab from its popup's edge, and the pager's desktops from the panel's
 PAGER_WINDOW_R = 3       # a window with round corners in the pager (to scale it would be a third of a pixel)
-PILL = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
+LIT = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
 
 
-def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None, square=False):
-    """A pill's frame, its padding (top, bottom, left, right) beside it."""
-    return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color, square=square)
+def lit(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None, square=False):
+    """What's lit: its frame, and its padding (top, bottom, left, right) beside it."""
+    return (glass_frame(prefix, x0, y0, LIT_R, fill=opacity or LIT[state], rim=LIT["rim"] if rim else None, inset=inset, color=color, square=square)
             + margins(prefix, x0 + 50, y0, *margin))
 
 
@@ -462,6 +463,9 @@ def round_corner(r, n=2.0, w=None, h=None):
     return w, h, [(0, h), *inside, (w, 0)]
 
 
+SQUARE = (4, 4, [(0, 0)])  # a corner that isn't round, as round_corner() gives them
+
+
 def matched_corner(r, gap, **size):
     """The corner of what lies `gap` px off both edges in the glass's corner of radius r, as far from the curve the effect draws
     there (kwin-effect/shaders/outline.glsl, soft 1) as from the edges."""
@@ -470,13 +474,12 @@ def matched_corner(r, gap, **size):
     return round_corner(reach - gap, -math.log(2) / math.log(1 - both / (2 * (reach - gap))), **size)
 
 
-def lit_frame(prefix, x0, y0, state, inset, corners, k=16):
-    """A lit frame without a rim whose corners differ (round_corner()s by name, the others as small as PILL_R), `inset` px (left,
-    top, right, bottom) off the frame's edges. Tiles in one row or column are as large as the largest corner there."""
-    paint = f'class="ColorScheme-Text" style="fill:currentColor;fill-opacity:{PILL[state]}"'
+def lit_frame(prefix, x0, y0, state, inset, corners, others, k=16):
+    """A lit frame without a rim whose corners differ (round_corner()s by name, and one for all the others), `inset` px (left, top,
+    right, bottom) off the frame's edges. Tiles in one row or column are as large as the largest corner there."""
+    paint = f'class="ColorScheme-Text" style="fill:currentColor;fill-opacity:{LIT[state]}"'
     left, top, right, bottom = inset
-    small = round_corner(PILL_R)
-    corner = lambda name: corners.get(name, small)
+    corner = lambda name: corners.get(name, others)
     size = lambda axis, *names: max(corner(name)[axis] for name in names)
     columns = [("left", 0, left, size(0, "topleft", "bottomleft")), ("", left + size(0, "topleft", "bottomleft"), 0, k)]
     columns.append(("right", columns[1][1] + k, 0, size(0, "topright", "bottomright")))
@@ -499,17 +502,17 @@ def lit_frame(prefix, x0, y0, state, inset, corners, k=16):
 def tasks_svg():
     """widgets/tasks: a window's button in the task manager, and the dots on one that stands for several."""
     states = {"normal": ("normal", {}), "minimized": ("minimized", {}), "hover": ("hover", {}), "launcher-hover": ("hover", {}),
-              "focus": ("active", {"rim": True}), "focus-hover": ("active+hover", {"rim": True}),
+              "focus": ("active", {}), "focus-hover": ("active+hover", {}),
               "attention": ("active", {"color": "NeutralText", "opacity": 0.42}),
               "progress": ("active", {"color": "PositiveText", "opacity": 0.36})}
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
     for i, (prefix, (state, more)) in enumerate(states.items()):
-        parts.append(pill(prefix, 0, i * 50, state, (1, PILL_GAP), (4, 4, 4, 4), **more))
-    # two dots between the pill and the glass's edge (they're anchored to that)
+        parts.append(lit(prefix, 0, i * 50, state, (1, 0), (4, 4, 4, 4), square=True, **more))  # (2 px between windows)
+    # two dots between the icon and the glass's edge (they're anchored to that)
     dot = lambda x, y: f'<circle cx="{x}" cy="{y}" r="1.25" class="ColorScheme-Text" style="fill:currentColor;fill-opacity:0.8"/>'
-    mid = PILL_GAP / 2
+    mid = 2
     for i, side in enumerate(("bottom", "top", "left", "right")):
-        w, h, spots = (8, PILL_GAP, ((2, mid), (6, mid))) if side in ("bottom", "top") else (PILL_GAP, 8, ((mid, 2), (mid, 6)))
+        w, h, spots = (8, 4, ((2, mid), (6, mid))) if side in ("bottom", "top") else (4, 8, ((mid, 2), (mid, 6)))
         parts.append(tile(f"group-expander-{side}", 100, i * 20, w, h, "".join(dot(*spot) for spot in spots)))
     return standalone(parts, 120, len(states) * 50)
 
@@ -519,7 +522,7 @@ def pager_svg():
     plasma-desktop-tweaks.patch draws the windows in it that have round corners."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
     for i, (prefix, state) in enumerate((("normal", "normal"), ("hover", "hover"), ("active", "active"))):
-        parts.append(pill(prefix, 0, i * 50, state, (1, 0), (2, 2, 2, 2), rim=prefix == "active", square=True))
+        parts.append(lit(prefix, 0, i * 50, state, (1, 0), (2, 2, 2, 2), rim=prefix == "active", square=True))
         parts += [f'<rect id="{prefix}-hint-{side}-inset" x="{75 + 5 * j}" y="{i * 50}" width="{w}" height="{h}" fill="#0f0"/>'
                   for j, (side, w, h) in enumerate((("top", 2, PAGER_WINDOW_R), ("bottom", 2, PAGER_WINDOW_R),
                                                          ("left", PAGER_WINDOW_R, 2), ("right", PAGER_WINDOW_R, 2)))]
@@ -528,23 +531,23 @@ def pager_svg():
 
 def tabbar_svg():
     """widgets/tabbar: the tab that's open in a tab bar (Kickoff's footer), and (open-item: plasma-desktop-tweaks.patch) the
-    panel's item whose popup is open. What lies in the glass's own corner follows it, as far from its side as from its top or
-    bottom: the item at a floating panel's round end (open-item-left-end, -right-end) and the first tab in Kickoff's footer
-    (south-active-tab-left-end, -right-end), which plasma-desktop-tweaks.patch lays out from the glass's very edge."""
+    panel's item whose popup is open. Two lie in the glass's own corner and follow it: the item at a floating panel's round end
+    (open-item-left-end, -right-end), which fills it, and the first tab in Kickoff's footer (south-active-tab-left-end,
+    -right-end), as far from its side as from its bottom. plasma-desktop-tweaks.patch lays them out from the glass's very edge."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>',
-             pill("open-item", 0, 0, "active", (1, PILL_GAP), (4, 4, 4, 4))]
+             lit("open-item", 0, 0, "active", (0, 0), (4, 4, 4, 4), square=True)]
     # (Breeze's padding: the tabs' own)
     for i, (side, margin) in enumerate({"south": (10, 10, 6, 6), "north": (10, 10, 6, 6), "west": (5, 5, 4, 8), "east": (5, 5, 8, 4)}.items()):
-        parts.append(pill(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
+        parts.append(lit(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
     # (a panel's end is a half circle. Two rows of 16 px tiles would lie over each other on a 32 px panel, a bright line, so these
     # are a pixel shorter than the corner; the tab's are as high as fits its footer)
-    end = round_corner(PANEL_R - PILL_GAP, w=PANEL_R - PILL_GAP - 1, h=PANEL_R - PILL_GAP - 1)
-    tab = matched_corner(R, PILL_GAP, w=40, h=30)
+    end = round_corner(PANEL_R, w=PANEL_R - 1, h=PANEL_R - 1)
+    tab = matched_corner(R, LIT_GAP, w=40, h=30)
     for i, (side, other) in enumerate((("left", "right"), ("right", "left"))):
-        inset = lambda beside: (PILL_GAP, PILL_GAP, beside, PILL_GAP) if side == "left" else (beside, PILL_GAP, PILL_GAP, PILL_GAP)
-        parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", inset(1), {f"top{side}": end, f"bottom{side}": end}))
+        inset = (LIT_GAP, LIT_GAP, 3, LIT_GAP) if side == "left" else (3, LIT_GAP, LIT_GAP, LIT_GAP)
+        parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", (0,) * 4, {f"top{side}": end, f"bottom{side}": end}, SQUARE))
         parts.append(margins(f"open-item-{side}-end", 160, 100 * i, 4, 4, 4, 4))
-        parts.append(lit_frame(f"south-active-tab-{side}-end", 190, 100 * i, "active", inset(3), {f"bottom{side}": tab}))
+        parts.append(lit_frame(f"south-active-tab-{side}-end", 190, 100 * i, "active", inset, {f"bottom{side}": tab}, round_corner(LIT_R)))
         parts.append(margins(f"south-active-tab-{side}-end", 270, 100 * i, 10, 10, 6, 6))
     return standalone(parts, 300, 250)
 
@@ -578,7 +581,7 @@ VARIANTS = {
             "GLOW": {"top": 0.05, "side": 0.05, "bottom": 0.05},
             "FIELD": {"base_fill": 0.05, "base_rim": 0.10, "hover": 0.18, "focus": 0.30, "halo": 0.06},
             "HIGHLIGHT": {"hover": 0.05, "selected": 0.09, "selected+hover": 0.12},
-            "PILL": {"minimized": 0.025, "normal": 0.05, "hover": 0.09, "active": 0.14, "active+hover": 0.18, "rim": 0.08},
+            "LIT": {"minimized": 0.025, "normal": 0.05, "hover": 0.09, "active": 0.14, "active+hover": 0.18, "rim": 0.08},
             "SB_SLIDER": 0.30, "SB_HOVER": 0.50, "SB_TRACK": 0.06,
             "HEADING": {"band": 0.035, "line": 0.12},
             "BRIGHTEST_GLASS": None, "INNER_LINE": 0.14,

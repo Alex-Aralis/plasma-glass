@@ -8,6 +8,22 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: lit from edge to edge
+
+The user, with a picture of the version as high as the panel (below: tried) and a red line round the volume icon's right edge, where
+it ran into Bluetooth's dots: "use this version instead. also, make sure to properly pad the icons so they don't impinge".
+
+- Taskbar buttons and open items fill the panel's height, square and without a rim. The small corners there are gone again.
+- Plasma lights a tray icon 10 px wider than its 30 px cell (the panel's margins, on the sides as well), so 1 px of the next icon
+  was lit too. In a style with a highlight of its own it's the cell now, and that's 32 px, 5 on each side of the icon as above and below
+  it on a 32 px panel. The arrow at the end had no room at all and got the same.
+- The update icon beside the tray is 22 px in a cell of 22: such applets are lit 4 px further on both sides, up to the next one's cell.
+- The start menu's button: lit to the screen's edge when docked, all of the round end when floating. Its cell is 4 px wider, or it
+  ended 1 px from the first desktop, and the icon is still halfway between the edge and that desktop (10 and 10 px; docked 14 and 14).
+- Looked at floating and docked, with 32 and 44 px, on the left edge, from right to left, light, at 1, 1.1 and 1.5. With Breeze's own
+  style the panel is the same to the pixel.
+- The start menu's first tab stays as below: it's in a popup, where things keep off the edges.
+
 ## 2026-12-30: no pills on the panel either
 
 The user, with pictures of the tray's volume icon under its popup and of the taskbar's buttons: "next, not sure about these pills

@@ -19,9 +19,9 @@ notification cruft trimmed.
   still (the style turns off Plasma's adaptive transparency, which made a docked panel opaque). Docked,
   it has no rim and casts no shadow, as glass attached to the screen's edge, and its popups keep floating
   clear of it with all their corners rounded, as they do from the floating panel (all three with the
-  patches). On it, windows' buttons and the item whose popup is open are light in the
-  glass with small corners, as are the start menu's tabs; what lies in the glass's own corner follows it (the item at a floating
-  panel's round end, the start menu's first tab; with the patches). The pager's desktops are rectangles, as the screen is, with their windows
+  patches). On it, windows' buttons and the item whose popup is open light up the glass
+  from edge to edge, at a floating panel's round end all of it, with room around the icons (with the patches). The start menu's tabs
+  have small corners, and the first one follows its popup's. The pager's desktops are rectangles, as the screen is, with their windows
   in them round or square as they are. The start menu's button is a grid of nine squares, centred between the glass's edge and the
   next applet whether the panel floats or is docked. Everything else falls back to Breeze, and colours follow your colour scheme. With the Liquid Glass effect (a KWin plugin, see Patches), the dark style's
   glass is frosted lightly and rounds off at the edge like a lens: what's behind bends there and parts
@@ -407,9 +407,10 @@ refreshed.
     A panel set not to float keeps Plasma's choice ("Floating applets" in its settings). Docked, it draws
     the style's `docked` pieces where the style has them (Liquid Glass: no rim)
   - the item whose popup is open (start menu, tray icons with the plasma-workspace patch, Show Desktop) has no line at the
-    panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: light with small corners).
-    At a floating panel's round end that's `open-item-left-end` or `-right-end`, if the style has them, laid out from the glass's
-    very edge: Liquid Glass's follow the end, 4 px off it all round
+    panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: the
+    panel's whole height, lit). With one, an icon gets the room for it: 5 px on either side in the tray (at least; the icon spacing in
+    its settings can be more), and 4 around the start menu's button and applets that are only an icon. The item at the panel's end is
+    lit to the screen's edge, or at a floating panel's round end with `open-item-left-end` or `-right-end`, which fill it
   - the pager draws windows in the shape they have, a little off its desktops' edges, in a style that says how round to draw a
     round one (its frames' inset hints; Liquid Glass does): square when maximized, full screen or frameless and in corners at an
     edge of the screen, otherwise round

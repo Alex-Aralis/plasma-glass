@@ -1367,16 +1367,18 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/global/Gl
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentItemHighLight.qml b/applets/systemtray/qml/CurrentItemHighLight.qml
 --- a/applets/systemtray/qml/CurrentItemHighLight.qml
 +++ b/applets/systemtray/qml/CurrentItemHighLight.qml
-@@ -32,6 +32,8 @@
+@@ -32,6 +32,10 @@
      z: -1 // always draw behind icons
  
      imagePath: "widgets/tabbar"
 +    // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
-+    enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
++    enabledBorders: filled ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
++    readonly property bool filled: usedPrefix.startsWith("open-item")
++    onFilledChanged: Qt.callLater(updateHighlightedItem)
      prefix: {
          let prefix;
          switch (location) {
-@@ -50,7 +52,7 @@
+@@ -50,7 +54,7 @@
          if (!hasElementPrefix(prefix)) {
              prefix = "active-tab";
          }
@@ -1385,6 +1387,70 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentI
      }
  
      // update when System Tray is expanded - applet activated or hidden icons shown
+@@ -119,10 +123,13 @@
+ 
+         const p = parent.mapFromItem(nextItem, 0, 0);
+         if (containerMargins && (parent.oneRowOrColumn || forceEdgeHighlight)) {
+-            x = p.x - containerMargins('left', /*returnAllMargins*/true);
+-            y = p.y - containerMargins('top', /*returnAllMargins*/true);
+-            width = nextItem.width + containerMargins('left', /*returnAllMargins*/true) + containerMargins('right', /*returnAllMargins*/true);
+-            height = nextItem.height + containerMargins('bottom', /*returnAllMargins*/true) + containerMargins('top', /*returnAllMargins*/true);
++            // plasma-glass: a style's own highlight takes the item's own room along the panel; with the
++            // margins there it reached into the icons beside it
++            const margin = side => filled && parent.vertical === (side === 'top' || side === 'bottom') ? 0 : containerMargins(side, /*returnAllMargins*/true);
++            x = p.x - margin('left');
++            y = p.y - margin('top');
++            width = nextItem.width + margin('left') + margin('right');
++            height = nextItem.height + margin('bottom') + margin('top');
+         } else {
+             x = p.x;
+             y = p.y;
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/ExpanderArrow.qml b/applets/systemtray/qml/ExpanderArrow.qml
+--- a/applets/systemtray/qml/ExpanderArrow.qml
++++ b/applets/systemtray/qml/ExpanderArrow.qml
+@@ -17,8 +17,9 @@
+     readonly property int arrowAnimationDuration: Kirigami.Units.shortDuration
+     property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+     property int iconSize: Kirigami.Units.iconSizes.smallMedium
+-    implicitWidth: iconSize
+-    implicitHeight: iconSize
++    property int room: 0 // plasma-glass: along the panel
++    implicitWidth: iconSize + (vertical ? 0 : room)
++    implicitHeight: iconSize + (vertical ? room : 0)
+     activeFocusOnTab: true
+ 
+     Accessible.name: subText
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/main.qml b/applets/systemtray/qml/main.qml
+--- a/applets/systemtray/qml/main.qml
++++ b/applets/systemtray/qml/main.qml
+@@ -120,6 +120,7 @@
+         }
+ 
+         CurrentItemHighLight {
++            id: currentItemHighLight
+             location: Plasmoid.location
+             parent: root
+         }
+@@ -199,7 +200,9 @@
+                 readonly property int rowsOrColumns: autoSize ? 1 : Math.max(1, Math.min(count, Math.floor(gridThickness / (smallIconSize + Kirigami.Units.smallSpacing))))
+ 
+                 // Add margins only if the panel is larger than a small icon (to avoid large gaps between tiny icons)
+-                readonly property int cellSpacing: Kirigami.Units.smallSpacing * Plasmoid.configuration.iconSpacing
++                // plasma-glass: at least 5 px on either side of an icon that a style's own highlight fills the panel around
++                // (as much as is above and below it on a panel of 32 px)
++                readonly property int cellSpacing: Math.max(Kirigami.Units.smallSpacing * Plasmoid.configuration.iconSpacing, currentItemHighLight.filled ? 10 : 0)
+                 readonly property int smallSizeCellLength: gridThickness < smallIconSize ? smallIconSize : smallIconSize + cellSpacing
+ 
+                 cellHeight: {
+@@ -264,6 +267,8 @@
+                 Layout.fillHeight: !vertical
+                 Layout.alignment: vertical ? Qt.AlignVCenter : Qt.AlignHCenter
+                 iconSize: tasksGrid.itemSize
++                // plasma-glass: as much room as the other icons have
++                room: currentItemHighLight.filled ? tasksGrid.cellSpacing : 0
+                 visible: root.hiddenLayout.itemCount > 0
+             }
+         }
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/krunner/CMakeLists.txt b/krunner/CMakeLists.txt
 --- a/krunner/CMakeLists.txt
 +++ b/krunner/CMakeLists.txt

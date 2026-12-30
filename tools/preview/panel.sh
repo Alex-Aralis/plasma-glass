@@ -12,14 +12,15 @@
 # second apart, while recording (instead of the window maximizing; DOCK=1 docks the panel first, POPUP opens
 # a popup first): to record what a click does to the glass. DRAGS="X1 Y1 X2 Y2 MS, ..." presses at X1 Y1,
 # drags to X2 Y2 over MS ms in 8 ms steps and lets go there.
-# POPUP=kickoff (an applet's name, org.kde.plasma.NAME, in the panel or its tray) opens that applet's popup
+# POPUP=kickoff (an applet's name, org.kde.plasma.NAME, or a whole id with dots, in the panel or its tray) opens that applet's popup
 # before the screenshot or video (raise CROP to take it in) and it stays open; in a video, POPUP_AT="S S..." opens and closes it at those
 # seconds in instead (to record it sliding up and away). PLASMASHELL=path runs a dev build of plasmashell
 # (tools/patch-dev.sh plasmashell), SHELL_PACKAGE=dir puts that desktop package's contents/ (an edited
 # plasma-desktop desktoppackage, for Panel.qml) over the installed one.
 # WINDOW_COLOR=#eff0f1 paints the window that docks the panel (dark by default), to show a shadow on it.
 # COLORS=BreezeDark (any colour scheme's name) applies that scheme instead of yours (the dark style follows
-# it). FLOATING=0|1 overrides your panel's floating setting, CROP is the strip's height (logical px, default
+# it). FLOATING=0|1 overrides your panel's floating setting, THICKNESS its thickness (logical px) and EDGE=top|left|right|bottom
+# the screen's edge it's at, CROP is the strip's height (logical px, default
 # 140), START the strip's left edge and CROP_WIDTH its width (default the screen's). The screen is
 # 1600x1000 at scale 1 unless WIDTH, HEIGHT, SCALE say otherwise; WALLPAPER, STYLE, KWIN_WAYLAND and
 # KWIN_ENV as in common.sh (the wallpaper goes into the desktop's config, since plasmashell draws it).
@@ -47,8 +48,9 @@ for c in $(awk '/^\[Containments\]\[[0-9]+\]$/{h=$0} /^plugin=org\.kde\.(plasma\
         --group General --key Image "file://$WALLPAPER_FILE"
 done
 if [ -n "${POPUP:-}" ]; then  # a global shortcut for the applet, which session.sh invokes
-    group=$(awk -v p="plugin=org.kde.plasma.$POPUP" '/^\[/{h=$0} $0 == p && h ~ /\]\[Applets\]\[[0-9]+\]$/{print h; exit}' "$layout")
-    [ -n "$group" ] || die "no org.kde.plasma.$POPUP in your panel"
+    case "$POPUP" in *.*) plugin=$POPUP ;; *) plugin=org.kde.plasma.$POPUP ;; esac
+    group=$(awk -v p="plugin=$plugin" '/^\[/{h=$0} $0 == p && h ~ /\]\[Applets\]\[[0-9]+\]$/{print h; exit}' "$layout")
+    [ -n "$group" ] || die "no $plugin in your panel"
     export POPUP_ID
     POPUP_ID=$(echo "$group" | sed 's/.*\[\([0-9]*\)\]$/\1/')
     # shellcheck disable=SC2046
@@ -66,6 +68,18 @@ fi
 if [ -n "${FLOATING:-}" ]; then
     for p in $(sed -n 's/^\[PlasmaViews\]\[Panel \([0-9]*\)\]$/\1/p' "$WORK/cfg/plasmashellrc"); do
         kwriteconfig6 --file "$WORK/cfg/plasmashellrc" --group PlasmaViews --group "Panel $p" --key floating "$FLOATING"
+    done
+fi
+if [ -n "${THICKNESS:-}" ]; then
+    for p in $(sed -n 's/^\[PlasmaViews\]\[Panel \([0-9]*\)\]$/\1/p' "$WORK/cfg/plasmashellrc"); do
+        kwriteconfig6 --file "$WORK/cfg/plasmashellrc" --group PlasmaViews --group "Panel $p" --group Defaults --key thickness "$THICKNESS"
+    done
+fi
+if [ -n "${EDGE:-}" ]; then  # Plasma::Types::Location and FormFactor
+    case "$EDGE" in top) at="3 2" ;; bottom) at="4 2" ;; left) at="5 3" ;; right) at="6 3" ;; *) die "EDGE is top, left, right or bottom" ;; esac
+    for c in $(awk '/^\[Containments\]\[[0-9]+\]$/{h=$0} /^plugin=org\.kde\.panel$/{print h}' "$layout" | sed 's/.*\[\([0-9]*\)\]$/\1/'); do
+        kwriteconfig6 --file "$layout" --group Containments --group "$c" --key location "${at% *}"
+        kwriteconfig6 --file "$layout" --group Containments --group "$c" --key formfactor "${at#* }"
     done
 fi
 
