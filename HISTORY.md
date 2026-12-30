@@ -8,6 +8,24 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: tray icons closer together
+
+The user: "the tray icons now appear too far apart, bring them closer together".
+
+- With highlights of 7 px on either side the cells had grown with them. From middle to middle, in pixels of the screen at 1.1:
+
+  | | update icon to volume | volume, Bluetooth, Wi-Fi | to the arrow |
+  |---|---|---|---|
+  | Plasma | 35 | 33, 33 | 31 |
+  | with 5 px | 36 | 35, 35 | 35 |
+  | with 7 px | 43 | 40, 40 | 41 |
+  | now | 37 | 35, 35 | 36 |
+
+- The highlight stays 40 px wide and goes on 2.5 px into the cells beside it. The widest icon, Bluetooth with its dots, is 3 px from a
+  lit neighbour; with Plasma's own 33 it would be 1.
+- A cell of 35 px has the icon on another pixel than one of 40, and the highlight was a pixel off to the left. It's worked out from where
+  the icon is painted now: 0 to 0.2 px off at 1 and 1.1, 0.5 at 1.5.
+
 ## 2026-12-30: centred in a round end
 
 The user, with a picture of the start menu's button lit in the floating panel's round end: "let's improve the centering on this icon

@@ -293,14 +293,14 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
  //END properties
  
  //BEGIN functions
-@@ -256,6 +282,57 @@
+@@ -256,6 +282,56 @@
                      return ((layout[side] || returnAllMargins) && !fillArea) ? Math.round(Math.min(dropArea.spacingAtMinSize, (inThickArea ? thickPanelSvg.fixedMargins[side] : panelSvg.fixedMargins[side]))) : 0;
                  }
  
 +                // plasma-glass: an applet that draws an open item's highlight sets this to it. If the style's fills the panel, the
-+                // applet gets a cell to match: an icon has 7 px on either side in it, in whole pixels of the screen, up to halfway to
-+                // the next applet, and at the panel's end the cell goes on to the edge of the glass, docked or floating. Anything
-+                // wider (the clock) keeps its own
++                // applet gets a cell to match: an icon has 7 px on either side in it, in whole pixels of the screen, and at the panel's
++                // end the cell goes on to the edge of the glass, docked or floating. Between other applets it goes on into the room
++                // beside them, so the icons stay as close as the system tray's. Anything wider (the clock) keeps its own
 +                property Item openHighlight: null
 +                readonly property bool fillsCell: root.fillsOpenItem && openHighlight !== null
 +                readonly property bool atStart: fillsCell && (root.isHorizontal ? x : y) < 1
@@ -308,22 +308,21 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
 +                readonly property real asked: root.isHorizontal ? Math.max(findPositive(applet?.Layout.minimumWidth, availHeight), findPositive(applet?.Layout.preferredWidth, 0))
 +                                                                : Math.max(findPositive(applet?.Layout.minimumHeight, availWidth), findPositive(applet?.Layout.preferredHeight, 0))
 +                readonly property bool iconCell: fillsCell && asked <= (root.isHorizontal ? root.height : root.width)
-+                readonly property real halfway: iconCell && !atStart && !atEnd ? currentLayout.rowSpacing / 2 : 0
-+                readonly property real room: {
-+                    if (!iconCell) {
-+                        return 0;
-+                    }
++                readonly property real cellLength: {
 +                    const ratio = root.Window.window?.devicePixelRatio ?? 1;
 +                    const icon = Kirigami.Units.iconSizes.roundedIconSize(Math.min(asked, root.isHorizontal ? availHeight : availWidth));
-+                    const edge = atStart ? (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin)
-+                               : atEnd ? (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin) : 2 * halfway;
 +                    const more = atStart || atEnd ? root.roundEndRoom : 0;
-+                    return Math.max(0, Math.round((icon + 14 + more) * ratio) / ratio - edge - asked);
++                    return Math.round((icon + 14 + more) * ratio) / ratio;
 +                }
++                readonly property real room: !iconCell ? 0
++                    : atStart ? Math.max(0, cellLength - asked - (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin))
++                    : atEnd ? Math.max(0, cellLength - asked - (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin))
++                    : Kirigami.Units.smallSpacing
++                readonly property real besides: iconCell && !atStart && !atEnd ? Math.max(0, cellLength - asked - room) / 2 : 0
 +                // how far the cell goes on past the layout's
-+                readonly property real pastStart: !atStart || !root.panelView ? halfway
++                readonly property real pastStart: !atStart || !root.panelView ? besides
 +                    : root.isHorizontal ? Kirigami.ScenePosition.x - root.panelView.leftFloatingPadding : Kirigami.ScenePosition.y - root.panelView.topFloatingPadding
-+                readonly property real pastEnd: !atEnd || !root.panelView ? halfway
++                readonly property real pastEnd: !atEnd || !root.panelView ? besides
 +                    : root.isHorizontal ? root.panelView.width - root.panelView.rightFloatingPadding - Kirigami.ScenePosition.x - width
 +                                        : root.panelView.height - root.panelView.bottomFloatingPadding - Kirigami.ScenePosition.y - height
 +                // how far the applet goes on: not into the round end's own room, less and less of which is left as the panel docks
@@ -331,10 +330,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
 +                // its size changing, what a layout puts on whole pixels in it would go back by one now and then
 +                readonly property real floatingness: root.panelView?.floatingness ?? 0
 +                readonly property bool docking: floatingness > 0 && floatingness < 1
-+                readonly property real floatingStart: atStart ? (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin) - root.roundEndRoom : pastStart
-+                readonly property real floatingEnd: atEnd ? (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin) - root.roundEndRoom : pastEnd
-+                readonly property real wholeStart: pastStart - (atStart ? root.roundEndRoom * floatingness : 0)
-+                readonly property real wholeEnd: pastEnd - (atEnd ? root.roundEndRoom * floatingness : 0)
++                readonly property real floatingStart: atStart ? (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin) - root.roundEndRoom : wholeStart
++                readonly property real floatingEnd: atEnd ? (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin) - root.roundEndRoom : wholeEnd
++                readonly property real wholeStart: atStart ? pastStart - root.roundEndRoom * floatingness : Math.min(besides, currentLayout.rowSpacing / 2) // (halfway to the next)
++                readonly property real wholeEnd: atEnd ? pastEnd - root.roundEndRoom * floatingness : Math.min(besides, currentLayout.rowSpacing / 2)
 +                readonly property real slide: { // towards the start, in whole pixels of the screen
 +                    const ratio = root.Window.window?.devicePixelRatio ?? 1;
 +                    return docking ? Math.round((wholeStart - floatingStart - wholeEnd + floatingEnd) / 2 * ratio) / ratio : 0;
@@ -351,7 +350,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
                  Layout.topMargin: getMargins('top')
                  Layout.bottomMargin: getMargins('bottom')
                  Layout.leftMargin: getMargins('left')
-@@ -275,14 +352,14 @@
+@@ -275,14 +351,14 @@
                  function findPositive(first, second) {return first > 0 ? first : second}
  
      // BEGIN BUG 454095: do not combine these expressions to a function or the bindings won't work
@@ -372,7 +371,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
      // END BUG 454095
  
                  Item {
-@@ -347,6 +424,10 @@
+@@ -347,6 +423,10 @@
                      if (applet) {
                          applet.parent = container
                          applet.anchors.fill = container
@@ -412,14 +411,14 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/
 +        property real shift: 0
 +        // around an icon it starts on a whole pixel of the screen, as in the system tray (CurrentItemHighLight.qml)
 +        readonly property real toPixel: {
-+            if (!filled || !container?.halfway) {
++            if (!filled || !container?.besides) {
 +                return 0;
 +            }
 +            const ratio = root.Window.window?.devicePixelRatio ?? 1;
-+            const position = (vertical ? root.Kirigami.ScenePosition.y : root.Kirigami.ScenePosition.x) * ratio;
++            const position = ((vertical ? root.Kirigami.ScenePosition.y : root.Kirigami.ScenePosition.x) - container.insetStart) * ratio;
 +            return (Math.floor(position + 0.2) - position) / ratio;
 +        }
-+        // (the applet leaves a bit of the round end free, this doesn't)
++        // (the applet leaves a bit of its cell free, this doesn't)
 +        readonly property real start: shift + toPixel - (container?.insetStart ?? 0)
 +        readonly property real end: -shift - toPixel - (container?.insetEnd ?? 0)
 +

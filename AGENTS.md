@@ -128,7 +128,9 @@ Each has its story in HISTORY.md.
   middle, to half a pixel of the screen ("some of the icons don't look quite centered"): measure it with `tools/preview/centred.py`,
   floating and docked, since at a scale like 1.1 KSvg, layouts and icons each round in their own way. The middle is that of the lit
   shape's area: halfway between the edges, an icon looks pushed into a round end. Look at the widest icon
-  (Bluetooth connected, with its dots) beside a lit one, and at the update icon beside the tray (its widget is in gentoo-maint).
+  (Bluetooth connected, with its dots) beside a lit one: 3 px are left there. Don't move the icons apart for a wider highlight ("the
+  tray icons now appear too far apart"): they're 35 px from middle to middle at scale 1.1, the highlight 40. And look
+  at the update icon beside the tray (its widget is in gentoo-maint).
 - Tabs in Plasma's popups have 5 px, and what's in the popup's own corner follows it, 4 px off all round (`matched_corner()` in
   generate.py: the start menu's first tab). Such a frame, and the one at the panel's round end, starts at the glass's edge, so
   whatever draws it has to reach out to there (plasma-desktop's patch). Rows of tiles that are higher than the frame lie over each

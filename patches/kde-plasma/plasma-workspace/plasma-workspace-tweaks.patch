@@ -1367,7 +1367,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/notifications/global/Gl
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentItemHighLight.qml b/applets/systemtray/qml/CurrentItemHighLight.qml
 --- a/applets/systemtray/qml/CurrentItemHighLight.qml
 +++ b/applets/systemtray/qml/CurrentItemHighLight.qml
-@@ -32,6 +32,20 @@
+@@ -32,6 +32,21 @@
      z: -1 // always draw behind icons
  
      imagePath: "widgets/tabbar"
@@ -1377,9 +1377,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentI
 +    onFilledChanged: Qt.callLater(updateHighlightedItem)
 +    // KSvg paints it from anywhere between two pixels of the screen and rounds its size down, which took a pixel off one side:
 +    // it starts on a whole one, the one that leaves as much to the left of the icon (above it) as to the right
++    readonly property real iconOffset: parent?.visibleLayout?.iconOffset ?? 0
 +    readonly property real pixelRatio: currentItemHighLight.Window.window?.devicePixelRatio ?? 1
 +    function toPixel(position: real): real {
-+        return (Math.floor(position * pixelRatio + 0.2) - position * pixelRatio) / pixelRatio;
++        return Math.round((position + iconOffset) * pixelRatio) / pixelRatio - position;
 +    }
 +    transform: Translate {
 +        x: currentItemHighLight.filled && !currentItemHighLight.parent.vertical ? currentItemHighLight.toPixel(currentItemHighLight.Kirigami.ScenePosition.x) : 0
@@ -1388,7 +1389,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentI
      prefix: {
          let prefix;
          switch (location) {
-@@ -50,7 +64,7 @@
+@@ -50,7 +65,7 @@
          if (!hasElementPrefix(prefix)) {
              prefix = "active-tab";
          }
@@ -1397,7 +1398,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentI
      }
  
      // update when System Tray is expanded - applet activated or hidden icons shown
-@@ -119,10 +133,13 @@
+@@ -119,10 +134,13 @@
  
          const p = parent.mapFromItem(nextItem, 0, 0);
          if (containerMargins && (parent.oneRowOrColumn || forceEdgeHighlight)) {
@@ -1405,9 +1406,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/CurrentI
 -            y = p.y - containerMargins('top', /*returnAllMargins*/true);
 -            width = nextItem.width + containerMargins('left', /*returnAllMargins*/true) + containerMargins('right', /*returnAllMargins*/true);
 -            height = nextItem.height + containerMargins('bottom', /*returnAllMargins*/true) + containerMargins('top', /*returnAllMargins*/true);
-+            // plasma-glass: a style's own highlight takes the item's own room along the panel; with the
-+            // margins there it reached into the icons beside it
-+            const margin = side => filled && parent.vertical === (side === 'top' || side === 'bottom') ? 0 : containerMargins(side, /*returnAllMargins*/true);
++            // plasma-glass: a style's own highlight takes the item's own room along the panel and a little more; with the
++            // panel's margins there it reached into the icons beside it
++            const margin = side => filled && parent.vertical === (side === 'top' || side === 'bottom') ? parent.visibleLayout.highlightReach : containerMargins(side, /*returnAllMargins*/true);
 +            x = p.x - margin('left');
 +            y = p.y - margin('top');
 +            width = nextItem.width + margin('left') + margin('right');
@@ -1454,22 +1455,26 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/main.qml
              location: Plasmoid.location
              parent: root
          }
-@@ -199,8 +202,12 @@
+@@ -199,8 +202,16 @@
                  readonly property int rowsOrColumns: autoSize ? 1 : Math.max(1, Math.min(count, Math.floor(gridThickness / (smallIconSize + Kirigami.Units.smallSpacing))))
  
                  // Add margins only if the panel is larger than a small icon (to avoid large gaps between tiny icons)
 -                readonly property int cellSpacing: Kirigami.Units.smallSpacing * Plasmoid.configuration.iconSpacing
 -                readonly property int smallSizeCellLength: gridThickness < smallIconSize ? smallIconSize : smallIconSize + cellSpacing
-+                // plasma-glass: at least 7 px on either side of an icon that a style's own highlight fills the panel around, in whole
-+                // pixels of the screen, so that every icon is in the middle of its own
++                // plasma-glass: at least 5 px on either side of an icon that a style's own highlight fills the panel around, in whole
++                // pixels of the screen. The highlight is 2 px wider on either side: that much further from the next icon it's empty
 +                readonly property real pixelRatio: root.Window.window?.devicePixelRatio ?? 1
 +                readonly property real cellSpacing: Math.max(Kirigami.Units.smallSpacing * Plasmoid.configuration.iconSpacing,
-+                                                             currentItemHighLight.filled ? Math.round((itemSize + 14) * pixelRatio) / pixelRatio - itemSize : 0)
++                                                             currentItemHighLight.filled ? Math.round((itemSize + 10) * pixelRatio) / pixelRatio - itemSize : 0)
++                readonly property real highlightReach: Math.max(0, Math.round((itemSize + 14) * pixelRatio) / pixelRatio - itemSize - cellSpacing) / 2
++                // how far an icon is painted off the middle of its cell: it's placed on a whole logical pixel, and as wide as whole ones of
++                // the screen from there
++                readonly property real iconOffset: Math.round(cellSpacing / 2) - cellSpacing / 2 + (Math.round(itemSize * pixelRatio) / pixelRatio - itemSize) / 2
 +                readonly property real smallSizeCellLength: gridThickness < smallIconSize ? smallIconSize : smallIconSize + cellSpacing
  
                  cellHeight: {
                      if (root.vertical) {
-@@ -264,6 +271,7 @@
+@@ -264,6 +275,7 @@
                  Layout.fillHeight: !vertical
                  Layout.alignment: vertical ? Qt.AlignVCenter : Qt.AlignHCenter
                  iconSize: tasksGrid.itemSize
