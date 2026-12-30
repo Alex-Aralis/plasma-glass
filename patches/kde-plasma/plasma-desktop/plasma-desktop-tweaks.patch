@@ -205,7 +205,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/pager/qml/main.qml b/ap
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/applets/showdesktop/main.qml
 --- a/applets/showdesktop/main.qml
 +++ b/applets/showdesktop/main.qml
-@@ -127,6 +127,25 @@
+@@ -127,17 +127,38 @@
                  return undefined;
              }
  
@@ -231,8 +231,16 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/
              anchors {
                  fill: parent
                  property bool returnAllMargins: true
-@@ -138,6 +157,8 @@
-                 bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
+                 // The above makes sure margin is returned even for side margins
+                 // that would be otherwise turned off.
+-                topMargin: !root.vertical && containerMargins ? -containerMargins('top', returnAllMargins) : 0
+-                leftMargin: root.vertical && containerMargins ? -containerMargins('left', returnAllMargins) : 0
+-                rightMargin: root.vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
+-                bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
++                topMargin: !root.vertical && containerMargins ? -containerMargins('top', returnAllMargins) : root.vertical ? -(container?.insetStart ?? 0) : 0
++                leftMargin: root.vertical && containerMargins ? -containerMargins('left', returnAllMargins) : !root.vertical ? -(container?.insetStart ?? 0) : 0
++                rightMargin: root.vertical && containerMargins ? -containerMargins('right', returnAllMargins) : !root.vertical ? -(container?.insetEnd ?? 0) : 0
++                bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : root.vertical ? -(container?.insetEnd ?? 0) : 0
              }
              imagePath: "widgets/tabbar"
 +            // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
@@ -252,7 +260,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/containments/panel/main.qml
 --- a/containments/panel/main.qml
 +++ b/containments/panel/main.qml
-@@ -46,6 +46,23 @@
+@@ -46,6 +46,32 @@
      property bool appletRequestsInhibitDnD: false
      property bool reverse: Application.layoutDirection === Qt.RightToLeft
  
@@ -263,6 +271,15 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
 +        visible: false
 +        imagePath: "widgets/tabbar"
 +        prefix: ["open-item", ""]
++    }
++    // how much further off a floating panel's round end an icon is than off the straight side of its highlight, to look centred
++    // in it: the curve takes the corners away
++    readonly property real roundEndRoom: roundEndSvg.usedPrefix === "open-item-left-end" ? roundEndSvg.margins.left - roundEndSvg.margins.right : 0
++    KSvg.FrameSvgItem {
++        id: roundEndSvg
++        visible: false
++        imagePath: "widgets/tabbar"
++        prefix: ["open-item-left-end", ""]
 +    }
 +    readonly property Item panelView: { // the shell's Panel.qml
 +        root.Window.window; // look again once it's in the panel's window
@@ -276,7 +293,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
  //END properties
  
  //BEGIN functions
-@@ -256,6 +273,38 @@
+@@ -256,6 +282,57 @@
                      return ((layout[side] || returnAllMargins) && !fillArea) ? Math.round(Math.min(dropArea.spacingAtMinSize, (inThickArea ? thickPanelSvg.fixedMargins[side] : panelSvg.fixedMargins[side]))) : 0;
                  }
  
@@ -300,7 +317,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
 +                    const icon = Kirigami.Units.iconSizes.roundedIconSize(Math.min(asked, root.isHorizontal ? availHeight : availWidth));
 +                    const edge = atStart ? (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin)
 +                               : atEnd ? (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin) : 2 * halfway;
-+                    return Math.max(0, Math.round((icon + 14) * ratio) / ratio - edge - asked);
++                    const more = atStart || atEnd ? root.roundEndRoom : 0;
++                    return Math.max(0, Math.round((icon + 14 + more) * ratio) / ratio - edge - asked);
 +                }
 +                // how far the cell goes on past the layout's
 +                readonly property real pastStart: !atStart || !root.panelView ? halfway
@@ -308,6 +326,24 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
 +                readonly property real pastEnd: !atEnd || !root.panelView ? halfway
 +                    : root.isHorizontal ? root.panelView.width - root.panelView.rightFloatingPadding - Kirigami.ScenePosition.x - width
 +                                        : root.panelView.height - root.panelView.bottomFloatingPadding - Kirigami.ScenePosition.y - height
++                // how far the applet goes on: not into the round end's own room, less and less of which is left as the panel docks
++                // (its ends are square then). On the way it keeps the size it has in a floating panel and slides to the middle: with
++                // its size changing, what a layout puts on whole pixels in it would go back by one now and then
++                readonly property real floatingness: root.panelView?.floatingness ?? 0
++                readonly property bool docking: floatingness > 0 && floatingness < 1
++                readonly property real floatingStart: atStart ? (root.isHorizontal ? dropArea.anchors.leftMargin : dropArea.anchors.topMargin) - root.roundEndRoom : pastStart
++                readonly property real floatingEnd: atEnd ? (root.isHorizontal ? dropArea.anchors.rightMargin : dropArea.anchors.bottomMargin) - root.roundEndRoom : pastEnd
++                readonly property real wholeStart: pastStart - (atStart ? root.roundEndRoom * floatingness : 0)
++                readonly property real wholeEnd: pastEnd - (atEnd ? root.roundEndRoom * floatingness : 0)
++                readonly property real slide: { // towards the start, in whole pixels of the screen
++                    const ratio = root.Window.window?.devicePixelRatio ?? 1;
++                    return docking ? Math.round((wholeStart - floatingStart - wholeEnd + floatingEnd) / 2 * ratio) / ratio : 0;
++                }
++                readonly property real reachStart: docking ? floatingStart + slide : wholeStart
++                readonly property real reachEnd: docking ? floatingEnd - slide : wholeEnd
++                // what's left of the cell beside the applet, for the highlight
++                readonly property real insetStart: pastStart - reachStart
++                readonly property real insetEnd: pastEnd - reachEnd
 +                // the round end of a floating panel it's at
 +                readonly property string roundEnd: !root.panelView || root.panelView.floatingness === 0 ? ""
 +                    : atStart ? (root.isHorizontal ? "left" : "top") : atEnd ? (root.isHorizontal ? "right" : "bottom") : ""
@@ -315,7 +351,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
                  Layout.topMargin: getMargins('top')
                  Layout.bottomMargin: getMargins('bottom')
                  Layout.leftMargin: getMargins('left')
-@@ -275,14 +324,14 @@
+@@ -275,14 +352,14 @@
                  function findPositive(first, second) {return first > 0 ? first : second}
  
      // BEGIN BUG 454095: do not combine these expressions to a function or the bindings won't work
@@ -336,21 +372,21 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/containments/panel/main.qml b/c
      // END BUG 454095
  
                  Item {
-@@ -347,6 +396,10 @@
+@@ -347,6 +424,10 @@
                      if (applet) {
                          applet.parent = container
                          applet.anchors.fill = container
-+                        applet.anchors.leftMargin = Qt.binding(() => root.isHorizontal ? -container.pastStart : 0);
-+                        applet.anchors.rightMargin = Qt.binding(() => root.isHorizontal ? -container.pastEnd : 0);
-+                        applet.anchors.topMargin = Qt.binding(() => root.isHorizontal ? 0 : -container.pastStart);
-+                        applet.anchors.bottomMargin = Qt.binding(() => root.isHorizontal ? 0 : -container.pastEnd);
++                        applet.anchors.leftMargin = Qt.binding(() => root.isHorizontal ? -container.reachStart : 0);
++                        applet.anchors.rightMargin = Qt.binding(() => root.isHorizontal ? -container.reachEnd : 0);
++                        applet.anchors.topMargin = Qt.binding(() => root.isHorizontal ? 0 : -container.reachStart);
++                        applet.anchors.bottomMargin = Qt.binding(() => root.isHorizontal ? 0 : -container.reachEnd);
                      } else {
                          appletsModel.remove(index)
                      }
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/CompactApplet.qml b/desktoppackage/contents/applet/CompactApplet.qml
 --- a/desktoppackage/contents/applet/CompactApplet.qml
 +++ b/desktoppackage/contents/applet/CompactApplet.qml
-@@ -119,17 +119,50 @@
+@@ -119,17 +119,52 @@
              return undefined;
          }
  
@@ -383,7 +419,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/
 +            const position = (vertical ? root.Kirigami.ScenePosition.y : root.Kirigami.ScenePosition.x) * ratio;
 +            return (Math.floor(position + 0.2) - position) / ratio;
 +        }
-+        readonly property real along: shift + toPixel
++        // (the applet leaves a bit of the round end free, this doesn't)
++        readonly property real start: shift + toPixel - (container?.insetStart ?? 0)
++        readonly property real end: -shift - toPixel - (container?.insetEnd ?? 0)
 +
          anchors {
              fill: parent
@@ -394,10 +432,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/
 -            topMargin: !vertical && containerMargins ? -containerMargins('top', returnAllMargins) : 0
 -            leftMargin: vertical && containerMargins ? -containerMargins('left', returnAllMargins) : 0
 -            rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
-+            bottomMargin: !vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : vertical ? -expandedItem.along : 0
-+            topMargin: !vertical && containerMargins ? -containerMargins('top', returnAllMargins) : vertical ? expandedItem.along : 0
-+            leftMargin: vertical && containerMargins ? -containerMargins('left', returnAllMargins) : !vertical ? expandedItem.along : 0
-+            rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : !vertical ? -expandedItem.along : 0
++            bottomMargin: !vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : vertical ? expandedItem.end : 0
++            topMargin: !vertical && containerMargins ? -containerMargins('top', returnAllMargins) : vertical ? expandedItem.start : 0
++            leftMargin: vertical && containerMargins ? -containerMargins('left', returnAllMargins) : !vertical ? expandedItem.start : 0
++            rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : !vertical ? expandedItem.end : 0
          }
          imagePath: "widgets/tabbar"
 +        // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
@@ -405,7 +443,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/
          visible: opacity > 0
          prefix: {
              let prefix;
-@@ -149,7 +182,7 @@
+@@ -149,7 +184,7 @@
              if (!hasElementPrefix(prefix)) {
                  prefix = "active-tab";
              }

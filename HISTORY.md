@@ -8,6 +8,20 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: centred in a round end
+
+The user, with a picture of the start menu's button lit in the floating panel's round end: "let's improve the centering on this icon
+as well. same for the show desktop on the other side".
+
+- By the entry below it was half a pixel off, halfway between the glass's edge and the highlight's other side. But the curve takes the
+  corners away: the icon's were 6 px from it, with 11 px free on the straight side, so it looked pushed to the left. Against the centre of
+  the lit shape's area it was 2.1 px off, Show Desktop 1.1 the other way. `centred.py` measures against that now: 0.1 and 0.4.
+- Tried in a mock-up: the icon 2 px further in, or 4 px in with the highlight 4 px wider. The second: the straight side then has the
+  11 px every other icon has. It's 10 px on the round side and 7 on the other (at scale 1), from the style (the frames' margins).
+- Docked the end is square, so the icon goes to the plain middle. In a recording (`panel.sh OUT.mp4`) it went back by a pixel for a
+  frame, twice, on its way: its cell grew and the layout in it rounds. It keeps its size on the way now and slides.
+- A click in the very corner of the screen still opens the menu, floating and docked. The popup is where it was. Looked at as below.
+
 ## 2026-12-30: icons in the middle of what's lit
 
 The user, about the version below: "some of the icons don't look quite centered, also the highlights could be a smidge wider".

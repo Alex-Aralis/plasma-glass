@@ -411,7 +411,8 @@ refreshed.
     panel's whole height, lit). With one, the panel gives an applet that's only an icon a cell to match, the icon in the middle of
     it with 7 px on either side, and so does the tray (at least; the icon spacing in its settings can be more). The cell of the
     applet at the panel's end goes on to the screen's edge, or at a floating panel's round end to the glass's, where
-    `open-item-left-end`, `-right-end`, `-top-end` or `-bottom-end` fills it
+    `open-item-left-end`, `-right-end`, `-top-end` or `-bottom-end` fills it. Such a frame's margins say how much more room the
+    icon has on the round side, to look centred (Liquid Glass: 10 px, 7 on the straight side); it slides to the middle as the panel docks
   - the pager draws windows in the shape they have, a little off its desktops' edges, in a style that says how round to draw a
     round one (its frames' inset hints; Liquid Glass does): square when maximized, full screen or frameless and in corners at an
     edge of the screen, otherwise round

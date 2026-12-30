@@ -21,4 +21,10 @@ for f in sys.argv[3:]:
     a0,b0=x0+(m if x0<20 else 0),x1-(m if x1>base.shape[1]-20 else 0)
     box=base[y0+6:y1-6,a0:b0].mean(2); bg=np.median(np.concatenate([box[:, :3],box[:, -3:]],1)); ink=np.clip((box-bg)/(np.percentile(box,99.5)-bg),0,1)
     cl,cr=edges(ink.max(0)); ct,cb=edges(ink.max(1)); l=cl+a0-x0; rr=x1-(cr+a0); t=ct+6; b=T-(cb+6)
-    print(f"{f:14} lit {x1-x0:3} px at {x0:5}  icon {cr-cl:4.1f}x{cb-ct:4.1f}  left {l:4.1f} right {rr:4.1f}  top {t:4.1f} bottom {b:4.1f}   off centre {(l-rr)/2:+.1f} across, {(t-b)/2:+.1f} down")
+    # the middle of what's lit is its centre of area: a round end has less to it than a straight side
+    D=(a-base).mean(2)[y0:y1,max(0,x0-1):x1+1]>10; n=m0=0
+    for row in D:
+        on=np.flatnonzero(row)
+        if len(on): n+=on[-1]+1-on[0]; m0+=(on[-1]+1-on[0])*((on[0]+on[-1]+1)/2+max(0,x0-1))
+    mid=m0/n; off=(cl+cr)/2+a0-mid
+    print(f"{f:14} lit {x1-x0:3} px at {x0:5}  icon {cr-cl:4.1f}x{cb-ct:4.1f}  left {l:4.1f} right {rr:4.1f}  top {t:4.1f} bottom {b:4.1f}   off centre {off:+.1f} across, {(t-b)/2:+.1f} down")

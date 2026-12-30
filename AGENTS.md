@@ -126,7 +126,8 @@ Each has its story in HISTORY.md.
   the end up to the screen's edge or the glass's round end. "make sure to properly pad the icons so they don't impinge": what's lit
   never reaches a neighbour's icon, and is 7 px wider than its own on either side ("a smidge wider" than 5), with the icon in the
   middle, to half a pixel of the screen ("some of the icons don't look quite centered"): measure it with `tools/preview/centred.py`,
-  floating and docked, since at a scale like 1.1 KSvg, layouts and icons each round in their own way. Look at the widest icon
+  floating and docked, since at a scale like 1.1 KSvg, layouts and icons each round in their own way. The middle is that of the lit
+  shape's area: halfway between the edges, an icon looks pushed into a round end. Look at the widest icon
   (Bluetooth connected, with its dots) beside a lit one, and at the update icon beside the tray (its widget is in gentoo-maint).
 - Tabs in Plasma's popups have 5 px, and what's in the popup's own corner follows it, 4 px off all round (`matched_corner()` in
   generate.py: the start menu's first tab). Such a frame, and the one at the panel's round end, starts at the glass's edge, so
@@ -165,7 +166,8 @@ Each has its story in HISTORY.md.
 - Panel.qml tries the `docked` prefix first; docked glass has no rim, glow or shadow, and popups keep their gap.
 - The panel's open item asks for `open-item` in `widgets/tabbar`, and shows nothing at the panel's edge in other styles. The pager's
   desktops are square, and its windows as round as the frame's inset hints say, or square where the real ones are. Other styles must look as they do without the patches.
-- The panel makes the cell of what lights up (`containments/panel/main.qml`: `openHighlight`, `room`, `pastStart`, `pastEnd`); the
+- The panel makes the cell of what lights up (`containments/panel/main.qml`: `openHighlight`, `room`, `pastStart`, `pastEnd`, and
+  `reachStart`, `reachEnd` for the applet in it, which keeps its size while the panel docks, or its icon jitters); the
   highlight only fills it. An applet with a highlight of its own sets the container's `openHighlight` to it. KSvg draws a frame in
   whole logical pixels, rounded down: start it on a whole pixel of the screen (`toPixel`), or one side is a pixel short.
 - A binding follows only what it reads: `mapToItem` isn't followed, so add up the ancestors' places.

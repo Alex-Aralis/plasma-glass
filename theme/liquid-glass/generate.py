@@ -535,7 +535,7 @@ def tabbar_svg():
     (open-item-left-end, -right-end), which fills it, and the first tab in Kickoff's footer (south-active-tab-left-end,
     -right-end), as far from its side as from its bottom. plasma-desktop-tweaks.patch lays them out from the glass's very edge."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>',
-             lit("open-item", 0, 0, "active", (0, 0), (4, 4, 4, 4), square=True)]
+             lit("open-item", 0, 0, "active", (0, 0), (4, 4, 7, 7), square=True)]
     # (Breeze's padding: the tabs' own)
     for i, (side, margin) in enumerate({"south": (10, 10, 6, 6), "north": (10, 10, 6, 6), "west": (5, 5, 4, 8), "east": (5, 5, 8, 4)}.items()):
         parts.append(lit(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
@@ -546,7 +546,8 @@ def tabbar_svg():
     for i, (side, corners) in enumerate({"left": ("topleft", "bottomleft"), "right": ("topright", "bottomright"),
                                          "top": ("topleft", "topright"), "bottom": ("bottomleft", "bottomright")}.items()):
         parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", (0,) * 4, dict.fromkeys(corners, end), SQUARE))
-        parts.append(margins(f"open-item-{side}-end", 160, 100 * i, 4, 4, 4, 4))
+        # what's 7 px off the straight side looks centred 10 px off the round one: the lit shape's centre of area, on a 32 px panel
+        parts.append(margins(f"open-item-{side}-end", 160, 100 * i, *(10 if s == side else 7 for s in ("top", "bottom", "left", "right"))))
     for i, side in enumerate(("left", "right")):
         inset = (LIT_GAP, LIT_GAP, 3, LIT_GAP) if side == "left" else (3, LIT_GAP, LIT_GAP, LIT_GAP)
         parts.append(lit_frame(f"south-active-tab-{side}-end", 190, 100 * i, "active", inset, {f"bottom{side}": tab}, round_corner(LIT_R)))
