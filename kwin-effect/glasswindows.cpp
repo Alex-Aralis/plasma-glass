@@ -417,6 +417,27 @@ static RectF pastScreen(const RectF &screen, int side)
     }
 }
 
+// How much room there is for the foot of what splits off past either of its sides (to the left or above, and to the right
+// or below), `side` being the one of the drop `source` is at: it lands where that is straight, less and less of it as the
+// drop's side comes over the rounding of its corners, and never off the screen
+static QVector2D footRoom(const RectF &drop, int side, const RectF &source, const BorderRadius &corners, double soft, const RectF &screen)
+{
+    const auto room = [&](double toEnd, double radius, double toScreen) {
+        // (as far as outline.glsl's softBox() has a corner reach)
+        const double round = std::min({radius * (1 + 1.15 * soft), source.width() / 2, source.height() / 2});
+        const double straight = toEnd <= 0 ? 0 : toEnd < 2 * round ? toEnd * toEnd / (4 * round) : toEnd - round;
+        return float(std::clamp(toScreen, 0.0, straight));
+    };
+    if (side % 2) {
+        const bool below = side == 3;
+        return QVector2D(room(drop.left() - source.left(), below ? corners.topLeft() : corners.bottomLeft(), drop.left() - screen.left()),
+                         room(source.right() - drop.right(), below ? corners.topRight() : corners.bottomRight(), screen.right() - drop.right()));
+    }
+    const bool after = side == 2;
+    return QVector2D(room(drop.top() - source.top(), after ? corners.topLeft() : corners.topRight(), drop.top() - screen.top()),
+                     room(source.bottom() - drop.bottom(), after ? corners.bottomLeft() : corners.bottomRight(), screen.bottom() - drop.bottom()));
+}
+
 // Corners read off a blur region aren't quite the style's own: those, then
 static BorderRadius snapped(const BorderRadius &corners, const GlassSettings::Frame &style)
 {
@@ -661,6 +682,9 @@ std::optional<LiquidGlassPlan> LiquidGlassEffect::planGlass(const RenderViewport
             outline.level[i] = n.neck.level * scale;
             const int side = (n.over == 1 ? bubble : n.info->bubble).side;
             outline.over[i] = side < 2 ? -n.over : n.over;
+            const RectF screen = w->screen() ? w->screen()->geometryF() : RectF(-1e5, -1e5, 2e5, 2e5);
+            outline.ends[i] = (n.over == 1 ? footRoom(glass, side, n.glass, n.window ? n.info->corners : BorderRadius(), m_settings.shape.soft, screen)
+                                           : footRoom(n.glass, side, glass, plan.corners, m_settings.shape.soft, screen)) * scale;
             if (n.over == 1) {
                 outline.next[i] = {n.window ? ownBox(n.glass, true) : boxOf(n.glass, false, 0, 0, 0, 0), n.window ? n.info->corners.scaled(scale).toVector() : QVector4D(), QVector4D(), QVector4D()};
             } else {

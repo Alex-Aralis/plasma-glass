@@ -97,7 +97,7 @@ void GlassPass::set(const LiquidGlassOutline &outline, int count)
     static constexpr const char *names[][4] = {{"nextBox[0]", "nextRadius[0]", "nextPull[0]", "nextBulge[0]"},
                                                {"nextBox[1]", "nextRadius[1]", "nextPull[1]", "nextBulge[1]"},
                                                {"nextBox[2]", "nextRadius[2]", "nextPull[2]", "nextBulge[2]"}};
-    static constexpr const char *necks[] = {"neck[0]", "neck[1]", "neck[2]"};
+    static constexpr const char *necks[] = {"neck[0]", "neck[1]", "neck[2]"}, *ends[] = {"ends[0]", "ends[1]", "ends[2]"};
     set("box", outline.own.box);
     set("cornerRadius", outline.own.corners);
     set("pull", outline.own.pull);
@@ -113,6 +113,7 @@ void GlassPass::set(const LiquidGlassOutline &outline, int count)
         set(names[i][2], outline.next[i].pull);
         set(names[i][3], outline.next[i].bulge);
         set(necks[i], outline.neck[i]);
+        set(ends[i], outline.ends[i]);
     }
 }
 

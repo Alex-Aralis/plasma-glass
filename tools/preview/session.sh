@@ -291,7 +291,7 @@ JS
         }
         case "$1" in
             dock) maximize true; sleep 2 ;;
-            record) if [ "${DOCK:-0}" = 1 ] && { [ -n "${CLICK_INPUT:-}" ] || [ -z "${POPUP_AT:-}" ]; }; then maximize true; sleep 2; fi ;;
+            record) if [ "${DOCK:-0}" = 1 ]; then maximize true; sleep 2; fi ;;
         esac
         if [ -n "${POPUP_ID:-}" ] && [ -z "${POPUP_AT:-}${STEPS:-}" ]; then  # panel.sh's POPUP
             qdbus6 org.kde.kglobalaccel /component/plasmashell org.kde.kglobalaccel.Component.invokeShortcut \

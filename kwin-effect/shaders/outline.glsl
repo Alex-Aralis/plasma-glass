@@ -22,6 +22,8 @@ uniform vec4 nextPull[3];
 uniform vec4 nextBulge[3];
 uniform vec4 neck[3];      // from how far apart they pull together, along the middle of the neck; where that
                            // is; how soon it falls off to its sides; and 1 if they're side by side (0: one above the other)
+uniform vec2 ends[3];      // how much room there is for its foot past the sides of the one that splits off: to the left or
+                           // above, and to the right or below
 uniform vec3 level;        // half as far as they pull together as much as in its middle, before it falls off
 uniform vec3 share;        // px to tell whose a pixel halfway between is
 uniform vec3 over;         // 1: this glass splits off that one; 2: that one splits off this; 0: neither. Below 0 if
@@ -48,14 +50,19 @@ float softBox(vec2 p, vec2 extents, vec4 radius)
     return (l - reach) / mix(1.0, grows, min(l / reach, 1.0));
 }
 
-// px outside one glass, on its own
-float glassShape(vec2 at, vec4 around, vec4 radius, vec4 pulled, vec4 bulged)
+// Where a point is from a glass's middle, with its edges put back to where they were before they were pulled
+vec2 unpulled(vec2 at, vec4 around, vec4 pulled, vec4 bulged)
 {
     vec2 p = at - around.xy;
     vec2 t = clamp(p / around.zw, -1.0, 1.0);
     vec4 out4 = pulled + bulged * (1.0 - vec4(t.y, t.x, t.y, t.x) * vec4(t.y, t.x, t.y, t.x));
-    p -= t * t * vec2(p.x > 0.0 ? out4.z : -out4.x, p.y > 0.0 ? out4.w : -out4.y);
-    return softBox(p, around.zw, radius);
+    return p - t * t * vec2(p.x > 0.0 ? out4.z : -out4.x, p.y > 0.0 ? out4.w : -out4.y);
+}
+
+// px outside one glass, on its own
+float glassShape(vec2 at, vec4 around, vec4 radius, vec4 pulled, vec4 bulged)
+{
+    return softBox(unpulled(at, around, pulled, bulged), around.zw, radius);
 }
 
 float ownShape(vec2 at)
@@ -82,10 +89,26 @@ float neckHere(int i, vec2 at)
     return here.x * here.y;
 }
 
+// px outside the farthest a neck may flare out, that pulls together from k apart here: near the end of the panel, or of
+// the screen, only as far as there's room for its foot (ends), and with none the side of the glass that splits off goes
+// straight on into the source. With room enough it's nowhere farther in than the neck itself. `source`: px outside that
+float inRoom(int i, vec2 at, float k, float source)
+{
+    bool ours = abs(over[i]) > 1.5;
+    vec4 drop = ours ? nextBox[i] : box;
+    vec2 p = ours ? unpulled(at, drop, nextPull[i], nextBulge[i]) : unpulled(at, drop, pull, bulge);
+    vec2 along = neck[i].w > 0.5 ? vec2(p.y, drop.w) : vec2(p.x, drop.z);
+    float side = abs(along.x) - along.y;
+    // the smaller of the two, but without a kink where the one takes over from the other
+    float foot = k * pow(1.0 + pow(k / max(along.x < 0.0 ? ends[i].x : ends[i].y, 0.01), 4.0), -0.25);
+    float h = max(foot - abs(side - source), 0.0) / foot;
+    return min(side, source) - h * h * foot * 0.25;
+}
+
 // px outside the glass, with what it's joined to
 float outline(vec2 at)
 {
-    float f = ownShape(at);
+    float own = ownShape(at), f = own;
     for (int i = 0; i < nexts; ++i) {
         float across = max(abs((neck[i].w > 0.5 ? at.y : at.x) - neck[i].y) - level[i], 0.0) / max(neck[i].z, 1.0);
         float k = neck[i].x * exp(-across * across);
@@ -95,10 +118,12 @@ float outline(vec2 at)
         if (k > 0.01) {
             float next = nextShape(i, at);
             float h = max(k - abs(f - next), 0.0) / k;
-            f = min(f, next) - h * h * k * 0.25;
+            float joined = min(f, next) - h * h * k * 0.25;
             if (over[i] != 0.0) {
+                joined = max(joined, min(min(f, next), inRoom(i, at, k, abs(over[i]) > 1.5 ? own : next)));
                 fused = max(fused, h);
             }
+            f = joined;
         }
     }
     return f;

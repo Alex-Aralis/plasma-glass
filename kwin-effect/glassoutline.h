@@ -13,6 +13,7 @@
 #include "opengl/glshader.h"
 #include "scene/borderradius.h"
 
+#include <QVector2D>
 #include <QVector3D>
 #include <QVector4D>
 
@@ -39,6 +40,7 @@ struct LiquidGlassOutline
     bool joined = false; // to any of them, now; if not, only its shadow has to mind them
     Shape next[3];
     QVector4D neck[3];
+    QVector2D ends[3]; // how much room its foot has to either side
     QVector3D level;
     QVector3D share;
     QVector3D over; // 1: it splits off that one; 2: that one splits off it (below 0: to the left of it or above)

@@ -287,7 +287,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | | `arrive` | split | how notifications, KRunner, the launcher and the tray's popups come and go: `split`: a drop bulges out of the panel or the screen's side, joined to it by a neck that pinches off, and goes back into it; `bubble`: they swell up in place and sink back; `slide`: KWin slides them in from the screen's edge |
 | | `speed` | 1 | how fast popups split off (0.25-3; 2: twice as fast) |
 | | `letGo` | 0.58 | s till one lets go of the panel, at speed 1 (0.4-1.5) |
-| | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any) |
+| | `foot` | 1 | how wide a foot it stands on till then (0-2; 0: hardly any); near the panel's or the screen's end only as wide as there's room |
 | | `osd` | third | where the volume and brightness popup shows: `third`: a third of the way down the screen, from its top edge; `top`: just below that edge; `panel`: just above a bottom panel, out of which it comes (over a full-screen window it swells up where KDE puts it); `kde`: two thirds down the screen, as KDE has it |
 | `[Windows]` | `enabled` | true | windows of KDE's programs and settings windows are glass, and the menus those programs open |
 | | `glass` | the list [below](#windows-of-glass) | whose windows (the programs' file names or window classes, with commas between), in place of that list; other apps work as far as they paint their backgrounds in the colour scheme's flat colours |

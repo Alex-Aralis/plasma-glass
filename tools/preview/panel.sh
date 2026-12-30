@@ -14,7 +14,7 @@
 # drags to X2 Y2 over MS ms in 8 ms steps and lets go there.
 # POPUP=kickoff (an applet's name, org.kde.plasma.NAME, or a whole id with dots, in the panel or its tray) opens that applet's popup
 # before the screenshot or video (raise CROP to take it in) and it stays open; in a video, POPUP_AT="S S..." opens and closes it at those
-# seconds in instead (to record it sliding up and away). PLASMASHELL=path runs a dev build of plasmashell
+# seconds in instead (to record it sliding up and away; CROP and CROP_WIDTH have to take in all of it). PLASMASHELL=path runs a dev build of plasmashell
 # (tools/patch-dev.sh plasmashell), SHELL_PACKAGE=dir puts that desktop package's contents/ (an edited
 # plasma-desktop desktoppackage, for Panel.qml) over the installed one.
 # WINDOW_COLOR=#eff0f1 paints the window that docks the panel (dark by default), to show a shadow on it.

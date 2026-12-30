@@ -8,6 +8,25 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: the neck's foot stays on the panel and the screen
+
+The user: "now when splitting element out from the taskbar far left and right the meniscus goes off the edge of the screen when
+docked, and when not docked the meniscus extends off the edge of the taskbar."
+
+- The foot flares up to 56 px past the popup's sides, whatever is there. The start menu stands flush with the floating panel's end and
+  8 px from the docked one's, and so do the calendar and the tray's popups on the right: the foot hung in the air beside the panel's
+  round end, or was cut off by the screen's edge.
+- `footRoom()` works out how much room there is on either side: to where the panel's edge starts to turn (from twice that far off less
+  and less, so it gets there smoothly), and never past the screen. outline.glsl's `inRoom()` keeps the neck inside what a foot of that
+  width would fill. With none, the popup's side goes straight on into the panel's round end; docked it lands on the screen's last pixel.
+  Elsewhere nothing changes: the volume popup and three notifications came out the same to the pixel, and of the start menu only its
+  left corner, for 29 of 276 frames.
+- Tried on the way: a hard minimum of the two widths left a kink in the curve where one took over; rounding off where the two outlines
+  cross instead cut a notch into the popup's sides just above the panel. The two widths go over into each other now (`pow`).
+- As a popup goes back, the neck comes out so fast that for one frame at 60 Hz its foot still ends in a small point at the round end.
+- The preview docks the panel for `POPUP_AT` too now (`DOCK=1` was ignored there). And a recording that doesn't take in the whole popup
+  shows a straight seam across the neck, at the window's edge: that's the recording (see "Glass whose `reach()`" below).
+
 ## 2026-12-30: tray icons closer together
 
 The user: "the tray icons now appear too far apart, bring them closer together".
