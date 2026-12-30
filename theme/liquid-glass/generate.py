@@ -383,13 +383,8 @@ def standalone(parts, width, height):
             f'<defs>{style}</defs>{"".join(parts)}</svg>')
 
 
-# What lies in a glass corner follows it: a popup's 26 px corner less the 12 px around its content, and a window's 20 px less the
-# 6 px around its buttons (Breeze's, breezeglassstyle.cpp's controlRadius) both leave 14. Frames lower than two of these don't
-# fit: KSvg draws corner tiles at their size.
-CONTROL_R = R - MARGIN
-
 # Search/text fields: translucent well with a hairline rim; brighter rim and a soft halo on focus.
-LE_R = CONTROL_R
+LE_R = 10
 FIELD = {"base_fill": 0.06, "base_rim": 0.08, "hover": 0.16, "focus": 0.28, "halo": 0.06}
 def lineedit_svg():
     ff = LE_R + 2  # the focus halo sits 2px outside the field
@@ -408,54 +403,49 @@ def lineedit_svg():
     return standalone(parts, 240, 250)
 
 
-# Buttons: frosted pills like the taskbar's, where Breeze has opaque boxes with a blue frame. A checkbox is a button's frame of
-# 16 px in Plasma (CheckIndicator.qml), too small for these corners: it has its own (libplasma-checkbox-frame.patch).
-CHECK_R = 5
+# Buttons: frosted like the taskbar's, where Breeze has opaque boxes with a blue frame; as round as those of KDE's programs
+# (Breeze's). A checkbox is a button's frame of 16 px in Plasma, and KSvg draws corner tiles at their size, so not much rounder.
+BUTTON_R = 5
 BUTTON = {"normal": 0.08, "hover": 0.06, "pressed": 0.12, "tool-hover": 0.10, "tool-pressed": 0.18, "rim": 0.12, "focus": 0.30}
 def button_svg():
-    parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
-    row = 0
-
-    def add(prefix, r, margin, **more):
-        nonlocal row
-        parts.append(glass_frame(prefix, 0, row, r, **more) + margins(prefix, 90, row + 4, *(margin,) * 4))
-        row += 60
     # hover and focus lie over the button (hover fits it, focus stands 2 px out); so does pressed, over normal
-    for kind, r in (("", CONTROL_R), ("checkbox-", CHECK_R)):
-        add(f"{kind}normal", r, 6, fill=BUTTON["normal"], rim=BUTTON["rim"])
-        add(f"{kind}hover", r, 0, fill=BUTTON["hover"], rim=BUTTON["rim"])
-        add(f"{kind}focus", r + 2, 2, rim=BUTTON["focus"], rim_w=2)
-    add("pressed", CONTROL_R, 6, fill=BUTTON["pressed"], rim=BUTTON["rim"])
-    add("toolbutton-hover", CONTROL_R, 5, fill=BUTTON["tool-hover"])
-    add("toolbutton-pressed", CONTROL_R, 5, fill=BUTTON["tool-pressed"])
-    add("toolbutton-focus", CONTROL_R + 2, 2, rim=BUTTON["focus"], rim_w=2)
-    return standalone(parts, 130, row)
+    rim, ring = {"rim": BUTTON["rim"]}, {"rim": BUTTON["focus"], "rim_w": 2}
+    frames = [("normal", 0, 6, rim), ("hover", 0, 0, rim), ("pressed", 0, 6, rim), ("focus", 2, 2, ring),
+              ("toolbutton-hover", 0, 4, {}), ("toolbutton-pressed", 0, 4, {}), ("toolbutton-focus", 2, 2, ring)]
+    parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>']
+    for i, (prefix, out, margin, look) in enumerate(frames):
+        fill = BUTTON.get(prefix.replace("toolbutton", "tool")) if look is not ring else None
+        parts.append(glass_frame(prefix, 0, 50 * i, BUTTON_R + out, fill=fill, **look) + margins(prefix, 60, 50 * i + 4, *(margin,) * 4))
+    return standalone(parts, 100, 50 * len(frames))
 
 
 # List highlights (KRunner results, Kickoff, menus in popups): frosted pills instead of blue.
-VI_R = CONTROL_R
-VI_MARGIN = 12           # around what's on a row
+VI_R = 12
 HIGHLIGHT = {"hover": 0.06, "selected": 0.12, "selected+hover": 0.15}
 def viewitem_svg():
-    parts = ['<rect id="hint-stretch-borders" x="110" y="0" width="2" height="2" fill="#f60"/>']
-    for i, state in enumerate(("normal", "hover", "selected", "selected+hover")):
-        parts.append(glass_frame(state, 0, i * 50, VI_R, fill=HIGHLIGHT.get(state)) + margins(state, 60, i * 50, *(VI_MARGIN,) * 4))
-    return standalone(parts, 120, 200)
+    parts = [
+        glass_frame("normal", 0, 0, VI_R),
+        glass_frame("hover", 0, 50, VI_R, fill=HIGHLIGHT["hover"]),
+        glass_frame("selected", 0, 100, VI_R, fill=HIGHLIGHT["selected"]),
+        glass_frame("selected+hover", 0, 150, VI_R, fill=HIGHLIGHT["selected+hover"]),
+        '<rect id="hint-stretch-borders" x="60" y="0" width="2" height="2" fill="#f60"/>',
+    ]
+    return standalone(parts, 80, 200)
 
 
 # Pills on the panel and in the popups' tab bars, in the text colour like the list highlights, where Breeze has blue boxes with
 # a line along one edge. A style's file stands in for all of Breeze's, so all its elements are here (but for the left, top and
 # right panels' own, which fall back to these).
+PILL_R = 8
 PILL_GAP = 4             # from the glass's edge, as the pager's desktops keep off it
-PILL_R = PANEL_R - PILL_GAP - 1  # along the panel's round ends (a px less: two fit a 32 px panel at any scale)
 PAGER_WINDOW_R = 3       # a window with round corners in the pager (to scale it would be a third of a pixel)
 PILL = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
 
 
-def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None, square=False, r=None):
+def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=None, square=False):
     """A pill's frame, its padding (top, bottom, left, right) beside it."""
-    return (glass_frame(prefix, x0, y0, r or PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color, square=square)
-            + margins(prefix, x0 + 60, y0, *margin))
+    return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color, square=square)
+            + margins(prefix, x0 + 50, y0, *margin))
 
 
 def tasks_svg():
@@ -492,11 +482,11 @@ def tabbar_svg():
     """widgets/tabbar: the tab that's open in a tab bar (Kickoff's footer), and (open-item: plasma-desktop-tweaks.patch) the
     panel's item whose popup is open."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>',
-             pill("open-item", 0, 0, "active", (0, PILL_GAP), (4, 4, 4, 4))]  # (an icon there is 24 px wide)
+             pill("open-item", 0, 0, "active", (1, PILL_GAP), (4, 4, 4, 4))]
     # (Breeze's padding: the tabs' own)
     for i, (side, margin) in enumerate({"south": (10, 10, 6, 6), "north": (10, 10, 6, 6), "west": (5, 5, 4, 8), "east": (5, 5, 8, 4)}.items()):
-        parts.append(pill(f"{side}-active-tab", 0, 60 * (i + 1), "active", (3, 4), margin, r=CONTROL_R))
-    return standalone(parts, 100, 300)
+        parts.append(pill(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
+    return standalone(parts, 100, 250)
 
 
 # ---------------------------------------------------------------------------- variants

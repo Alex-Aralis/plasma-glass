@@ -1,24 +1,188 @@
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/CMakeLists.txt
 --- a/kstyle/CMakeLists.txt
 +++ b/kstyle/CMakeLists.txt
-@@ -41,6 +41,7 @@
+@@ -41,6 +41,8 @@
      breezeaddeventfilter.cpp
      breezeblurhelper.cpp
      breezeframeshadow.cpp
++    breezeglasscorner.cpp
 +    breezeglassstyle.cpp
      breezehelper.cpp
      breezemdiwindowshadow.cpp
      breezemnemonics.cpp
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.cpp b/kstyle/breezeglasscorner.cpp
+--- a/kstyle/breezeglasscorner.cpp
++++ b/kstyle/breezeglasscorner.cpp
+@@ -0,0 +1,125 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "breezeglasscorner.h"
++#include "breezeglassstyle.h"
++
++#include <KConfig>
++#include <KConfigGroup>
++
++#include <QPainter>
++#include <QStyleOption>
++#include <QWidget>
++
++#include <algorithm>
++#include <cmath>
++#include <numbers>
++
++namespace Breeze::GlassCorner
++{
++
++// beside a corner: no further from either of its edges than this (px)
++static constexpr double s_beside = 12;
++static constexpr int s_steps = 40;
++
++// The windows' corners as the effect draws them (plasma-glassrc: [Windows] radius, [Shape] soft; outline.glsl's softBox()): how far
++// along the edges they reach, and how far in from both their middle lies
++struct Shape {
++    double reach, middle;
++};
++
++static Shape shapeOf(const QSizeF &window)
++{
++    static const std::pair<double, double> config = [] {
++        const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
++        return std::pair(std::clamp(glass.group(QStringLiteral("Windows")).readEntry("radius", 20.0), 0.0, 48.0),
++                         std::clamp(glass.group(QStringLiteral("Shape")).readEntry("soft", 1.0), 0.0, 1.0));
++    }();
++    const auto [radius, soft] = config;
++    const double reach = std::min({radius * (1 + 1.15 * soft), window.width() / 2, window.height() / 2});
++    return {reach, std::min(radius * (0.292893 + 0.05 * soft), reach * 0.292893)};
++}
++
++QRectF window(const QStyleOption *option, const QWidget *widget)
++{
++    if (!widget) {
++        return option && option->styleObject ? option->styleObject->property("_breeze_glass_window").toRectF() : QRectF();
++    }
++    const QWidget *top = widget->window();
++    if (!GlassStyle::wanted() || top->isMaximized() || top->isFullScreen() || (top->windowType() != Qt::Window && top->windowType() != Qt::Dialog)) {
++        return {};
++    }
++    return QRectF(-widget->mapTo(top, QPointF()), top->size());
++}
++
++// One corner, from the rectangle's upright edge to its level one: how far in from both each point is. gap: from the window's edges
++static QList<QPointF> corner(const QSizeF &size, double radius, const QPointF &gap, const QSizeF &window)
++{
++    // |x|^n + |y|^n = 1 from where it starts to turn, n 2 being a circle
++    double n = 2;
++    QPointF reach(radius, radius);
++    if (std::max(gap.x(), gap.y()) <= s_beside && std::min(gap.x(), gap.y()) >= 0) {
++        // Beside the window's: it starts to turn where that does, and its middle is as far from that one's as the edges are
++        const Shape outer = shapeOf(window);
++        const double both = 2 * outer.middle - (gap.x() + gap.y()) * (1 - std::numbers::sqrt2 / 2);
++        const QPointF along(outer.reach - gap.x(), outer.reach - gap.y());
++        if (both > 2 * radius * 0.292893 && std::min(along.x(), along.y()) > radius) {
++            reach = along;
++            n = -std::numbers::ln2 / std::log(1 - std::min(both / (along.x() + along.y()), 0.292893));
++        }
++    }
++    QList<QPointF> points;
++    for (int i = 0; i <= s_steps; ++i) {
++        const double angle = std::numbers::pi / 2 * i / s_steps;
++        const QPointF in(reach.x() * (1 - std::pow(std::max(std::cos(angle), 0.0), 2 / n)), reach.y() * (1 - std::pow(std::sin(angle), 2 / n)));
++        // (it may reach past the next corner: it's all but straight there)
++        if (in.x() <= std::max(size.width() - radius, size.width() / 2) && in.y() <= std::max(size.height() - radius, size.height() / 2)) {
++            points << in;
++        }
++    }
++    return points;
++}
++
++QPainterPath frame(const QRectF &rect, qreal radius, const QRectF &window)
++{
++    QPainterPath path;
++    radius = std::min({radius, rect.width() / 2, rect.height() / 2});
++    if (window.isEmpty()) {
++        path.addRoundedRect(rect, radius, radius);
++        return path;
++    }
++    const double left = rect.left() - window.left(), top = rect.top() - window.top();
++    const double right = window.right() - rect.right(), bottom = window.bottom() - rect.bottom();
++    const auto points = [&](double x, double y) {
++        return corner(rect.size(), radius, QPointF(x, y), window.size());
++    };
++    QPolygonF outline;
++    for (const QPointF &in : points(left, top)) {
++        outline << rect.topLeft() + in;
++    }
++    const auto topRight = points(right, top), bottomLeft = points(left, bottom);
++    std::for_each(topRight.crbegin(), topRight.crend(), [&](const QPointF &in) {
++        outline << rect.topRight() + QPointF(-in.x(), in.y());
++    });
++    for (const QPointF &in : points(right, bottom)) {
++        outline << rect.bottomRight() - in;
++    }
++    std::for_each(bottomLeft.crbegin(), bottomLeft.crend(), [&](const QPointF &in) {
++        outline << rect.bottomLeft() + QPointF(in.x(), -in.y());
++    });
++    path.addPolygon(outline);
++    path.closeSubpath();
++    return path;
++}
++
++void draw(QPainter *painter, const QRectF &rect, qreal radius, const QRectF &window)
++{
++    if (window.isEmpty()) {
++        painter->drawRoundedRect(rect, radius, radius);
++    } else {
++        painter->drawPath(frame(rect, radius, window));
++    }
++}
++
++}
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglasscorner.h b/kstyle/breezeglasscorner.h
+--- a/kstyle/breezeglasscorner.h
++++ b/kstyle/breezeglasscorner.h
+@@ -0,0 +1,30 @@
++/*
++ * plasma-glass: a button in a round corner of its window follows it there, and only there: the one corner it has beside the
++ * window's is drawn as the glass's own outline, moved in by the gap between them. Its others stay as Breeze has them.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#pragma once
++
++#include <QPainterPath>
++#include <QRectF>
++
++class QPainter;
++class QStyleOption;
++class QWidget;
++
++namespace Breeze::GlassCorner
++{
++
++// The window something is drawn in, in the coordinates it's drawn in; none if it has no round corners (it isn't glass, or it's
++// maximized). For QML the style item says (qqc2-desktop-style's kquickstyleitem.cpp)
++QRectF window(const QStyleOption *option, const QWidget *widget);
++
++// A frame's outline with corners of that radius, but for those beside one of the window's
++QPainterPath frame(const QRectF &rect, qreal radius, const QRectF &window);
++
++// The same with the painter's pen and brush, or its plain rounded rectangle without a window
++void draw(QPainter *painter, const QRectF &rect, qreal radius, const QRectF &window);
++
++}
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
 --- a/kstyle/breezeglassstyle.cpp
 +++ b/kstyle/breezeglassstyle.cpp
-@@ -0,0 +1,434 @@
+@@ -0,0 +1,430 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
 +
 +#include "breezeglassstyle.h"
-+#include "breezemetrics.h"
++#include "breezeglasscorner.h"
 +
 +#include <KConfig>
 +#include <KConfigGroup>
@@ -44,12 +208,12 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +static constexpr double s_lit = 0.1, s_on = 0.18;
 +static constexpr double s_line = 0.15;
 +static constexpr int s_side = 6, s_above = 3; // what a menu's row has around Breeze's own (px)
-+static constexpr double s_iconRadius = 5;
++static constexpr double s_radius = 5; // what's lit and isn't a row: as round as Breeze's frames
 +static constexpr int s_scrollBar = 12; // as wide as the QML pages'
-+// Windows have corners of 20 px (plasma-glassrc's [Windows] radius). What's lit at the end of a bar is a pill, at least this far
-+// from the window's edge, so that it follows the corner instead of being cut by it; and what's written there keeps out of it
-+static constexpr double s_pillRadius = 16;
-+static constexpr int s_menuBarSide = 8, s_menuBarAbove = 2, s_pillInMenuBar = 2;
++// Windows have corners of 20 px (plasma-glassrc's [Windows] radius). What's lit at the end of a bar is at least this far from the
++// window's edge, so that it can follow the corner (breezeglasscorner.h) instead of being cut by it; and what's written there keeps
++// out of it
++static constexpr int s_menuBarSide = 8, s_menuBarAbove = 2, s_litInMenuBar = 2;
 +static constexpr int s_barSide = 8, s_barBelow = 4;
 +static constexpr int s_terminalBelow = 9;
 +// a scroll bar's end from the window's edge, or a menu's: with Breeze's 3 px its handle stops where the curve begins
@@ -90,17 +254,6 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    return wanted;
 +}
 +
-+double GlassStyle::controlRadius()
-+{
-+    // A button in a window's corner is this far from its edges, so its own corner has to be that much tighter for the two to run
-+    // side by side. Everywhere, not just there, and in programs that aren't glass too: a button is the same in all of them
-+    static constexpr double s_fromEdge = 6;
-+    const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
-+    const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
-+    const double breeze = Metrics::Frame_FrameRadius;
-+    return inUse(windows) ? std::max(windows.readEntry("radius", 20.0) - s_fromEdge, breeze) : breeze;
-+}
-+
 +static QColor ink(const QStyleOption *option, double share)
 +{
 +    QColor text = option->palette.color(QPalette::WindowText);
@@ -119,6 +272,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +static bool isTerminal(const QObject *object)
 +{
 +    return object->inherits("Konsole::TerminalDisplay");
++}
++
++static bool isView(const QObject *object)
++{
++    return qobject_cast<const QAbstractItemView *>(object) || isDolphinView(object);
 +}
 +
 +// A view's own colours: a selected row is lit in the text's colour, not the highlight's, and what a delegate writes on it stays in
@@ -179,8 +337,10 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +{
 +    QProxyStyle::polish(widget);
 +    clearCorners(widget);
-+    if (qobject_cast<QAbstractItemView *>(widget) || isDolphinView(widget)) {
++    if (isView(widget)) {
 +        setViewColors(widget);
++        widget->installEventFilter(this);
++    } else if (widget->isWindow()) {
 +        widget->installEventFilter(this);
 +    }
 +}
@@ -199,10 +359,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        QPainter painter(terminal);
 +        painter.setCompositionMode(QPainter::CompositionMode_Source); // (it may be see-through)
 +        painter.fillRect(0, terminal->height() - s_terminalBelow, terminal->width(), s_terminalBelow, terminal->palette().color(QPalette::Base));
-+    } else if (event->type() == QEvent::PaletteChange && !isTerminal(object)) { // another colour scheme
-+        if (auto view = qobject_cast<QWidget *>(object)) {
-+            setViewColors(view);
-+        }
++    } else if (event->type() == QEvent::PaletteChange && isView(object)) { // another colour scheme
++        setViewColors(static_cast<QWidget *>(object));
++    } else if (event->type() == QEvent::WindowStateChange && object->isWidgetType()) {
++        // maximized: square corners, which it's told after it has painted itself in its new size
++        static_cast<QWidget *>(object)->update();
 +    }
 +    return QProxyStyle::eventFilter(object, event);
 +}
@@ -254,20 +415,19 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +    return column >= 0 && edge != tree->columnViewportPosition(column) + (mirrored ? 0 : tree->columnWidth(column) - 1);
 +}
 +
-+static void drawPill(const QRect &rect, const QColor &color, QPainter *painter)
++static void drawLit(const QRect &rect, const QColor &color, QPainter *painter, const QRectF &window)
 +{
-+    const double radius = std::min({rect.width() / 2.0, rect.height() / 2.0, s_pillRadius});
 +    painter->save();
 +    painter->setRenderHint(QPainter::Antialiasing);
 +    painter->setPen(Qt::NoPen);
 +    painter->setBrush(color);
-+    painter->drawRoundedRect(rect, radius, radius);
++    GlassCorner::draw(painter, rect, s_radius, window);
 +    painter->restore();
 +}
 +
-+// Whether a button that's only seen under the pointer or while it's on is drawn as a pill. Those reached with the keyboard, or marked
++// Whether a button that's only seen under the pointer or while it's on is lit in the text's colour. Those reached with the keyboard, or marked
 +// as changed settings, keep Breeze's frame
-+static bool isPill(const QStyleOption *option, const QWidget *widget)
++static bool isPlain(const QStyleOption *option, const QWidget *widget)
 +{
 +    const auto marked = [](const QObject *object) {
 +        return object && object->property("_kde_highlight_neutral").toBool();
@@ -276,11 +436,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        && !marked(option->styleObject);
 +}
 +
-+static void drawButtonPill(const QStyleOption *option, QPainter *painter)
++static void drawLitButton(const QStyleOption *option, QPainter *painter, const QWidget *widget)
 +{
 +    if (option->state & QStyle::State_Enabled ? option->state & (QStyle::State_On | QStyle::State_Sunken | QStyle::State_MouseOver)
 +                                              : option->state & QStyle::State_On) {
-+        drawPill(option->rect, ink(option, option->state & (QStyle::State_On | QStyle::State_Sunken) ? s_on : s_lit), painter);
++        drawLit(option->rect, ink(option, option->state & (QStyle::State_On | QStyle::State_Sunken) ? s_on : s_lit), painter, GlassCorner::window(option, widget));
 +    }
 +}
 +
@@ -313,7 +473,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        painter->setRenderHint(QPainter::Antialiasing);
 +        painter->setPen(Qt::NoPen);
 +        painter->setBrush(color);
-+        painter->drawRoundedRect(option->rect, s_iconRadius, s_iconRadius);
++        painter->drawRoundedRect(option->rect, s_radius, s_radius);
 +        painter->restore();
 +    } else {
 +        painter->fillRect(option->rect, color);
@@ -332,14 +492,14 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        return;
 +    }
 +    if (const auto button = qstyleoption_cast<const QStyleOptionButton *>(option);
-+        element == CE_PushButtonBevel && button && button->features & QStyleOptionButton::Flat && isPill(option, widget)) {
-+        drawButtonPill(option, painter);
++        element == CE_PushButtonBevel && button && button->features & QStyleOptionButton::Flat && isPlain(option, widget)) {
++        drawLitButton(option, painter, widget);
 +        return;
 +    }
 +    const auto row = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
 +    if (element == CE_MenuBarItem && row) {
 +        if (row->state & State_Enabled && row->state & (State_Selected | State_Sunken)) {
-+            drawPill(row->rect.adjusted(0, s_pillInMenuBar, 0, -s_pillInMenuBar), ink(row, row->state & State_Sunken ? s_on : s_lit), painter);
++            drawLit(row->rect.adjusted(0, s_litInMenuBar, 0, -s_litInMenuBar), ink(row, row->state & State_Sunken ? s_on : s_lit), painter, GlassCorner::window(row, widget));
 +        }
 +        QStyleOptionMenuItem plain(*row);
 +        plain.state &= ~(State_Selected | State_Sunken);
@@ -409,8 +569,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +{
 +    if (const auto button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
 +        control == CC_ToolButton && button && button->state & State_AutoRaise && button->subControls & SC_ToolButton
-+        && isPill(option, widget) && !(widget && qobject_cast<const QTabBar *>(widget->parentWidget()))) {
-+        drawButtonPill(option, painter);
++        && isPlain(option, widget) && !(widget && qobject_cast<const QTabBar *>(widget->parentWidget()))) {
++        drawLitButton(option, painter, widget);
 +        // the rest of it, without the frame and that of the arrow beside it
 +        QStyleOptionToolButton plain(*button);
 +        plain.subControls &= ~SC_ToolButton;
@@ -450,7 +610,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kstyle/breezeglassstyle.h
 --- a/kstyle/breezeglassstyle.h
 +++ b/kstyle/breezeglassstyle.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,45 @@
 +/*
 + * plasma-glass: Breeze in a program whose windows are Liquid Glass. Rows of lists and menus and scroll bars look like parts of
 + * the glass: no frames in the highlight's colour, lit from edge to edge, and scroll bars without a track. As those of QML
@@ -474,9 +634,6 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kst
 +
 +    // whether this program's windows are glass, as the effect had it when it was started (GlassSettings: isSheet(), s_sheetApps)
 +    static bool wanted();
-+
-+    // how round buttons, fields and dropdowns are, in every program: as the window's glass is round, or as Breeze has them
-+    static double controlRadius();
 +
 +    using QProxyStyle::polish;
 +    using QProxyStyle::unpolish;
@@ -502,39 +659,78 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kst
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezehelper.cpp b/kstyle/breezehelper.cpp
 --- a/kstyle/breezehelper.cpp
 +++ b/kstyle/breezehelper.cpp
-@@ -472,12 +472,12 @@
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "breezehelper.h"
++#include "breezeglasscorner.h"
+ 
+ #include "breeze.h"
+ #include "breezepropertynames.h"
+@@ -472,7 +473,7 @@
  }
  
  //______________________________________________________________________________
 -void Helper::renderFrame(QPainter *painter, const QRectF &rect, const QColor &color, const QColor &outline) const
-+void Helper::renderFrame(QPainter *painter, const QRectF &rect, const QColor &color, const QColor &outline, qreal cornerRadius) const
++void Helper::renderFrame(QPainter *painter, const QRectF &rect, const QColor &color, const QColor &outline, const QRectF &window) const
  {
      painter->setRenderHint(QPainter::Antialiasing);
  
-     QRectF frameRect(rect);
--    qreal radius(frameRadius(PenWidth::NoPen));
-+    qreal radius(cornerRadius);
- 
-     // set pen
-     if (outline.isValid()) {
-@@ -727,7 +727,7 @@
-     const qreal roundRadius = std::max(rect.width(), rect.height()) / 2;
-     // Shadow
-     if (isActiveWindow && !(flat || down || checked) && enabled) {
--        const qreal shadowRadius = roundButton ? roundRadius : Metrics::Frame_FrameRadius - PenWidth::Shadow / 2;
-+        const qreal shadowRadius = roundButton ? roundRadius : controlRadius() - PenWidth::Shadow / 2;
-         renderRoundedRectShadow(painter, shadowedRect, shadowColor(palette), shadowRadius);
+@@ -497,7 +498,7 @@
      }
  
-@@ -735,7 +735,7 @@
-     painter->setRenderHint(QPainter::Antialiasing, true);
-     painter->setBrush(bgBrush);
-     painter->setPen(QPen(penBrush, PenWidth::Frame));
--    const qreal radius = roundButton ? roundRadius : frameRadius(PenWidth::Frame);
-+    const qreal radius = roundButton ? roundRadius : frameRadiusForNewPenWidth(controlRadius(), PenWidth::Frame);
-     painter->drawRoundedRect(frameRect, radius, radius);
+     // render
+-    painter->drawRoundedRect(frameRect, radius, radius);
++    GlassCorner::draw(painter, frameRect, radius, window);
  }
  
+ //______________________________________________________________________________
+@@ -649,7 +650,8 @@
+                                const QPalette &palette,
+                                const QHash<QByteArray, bool> &stateProperties,
+                                qreal bgAnimation,
+-                               qreal penAnimation) const
++                               qreal penAnimation,
++                               const QRectF &window) const
+ {
+     bool enabled = stateProperties.value("enabled", true);
+     bool visualFocus = stateProperties.value("visualFocus");
+@@ -728,7 +730,7 @@
+     // Shadow
+     if (isActiveWindow && !(flat || down || checked) && enabled) {
+         const qreal shadowRadius = roundButton ? roundRadius : Metrics::Frame_FrameRadius - PenWidth::Shadow / 2;
+-        renderRoundedRectShadow(painter, shadowedRect, shadowColor(palette), shadowRadius);
++        renderRoundedRectShadow(painter, shadowedRect, shadowColor(palette), shadowRadius, roundButton ? QRectF() : window);
+     }
+ 
+     // Render button
+@@ -736,7 +738,7 @@
+     painter->setBrush(bgBrush);
+     painter->setPen(QPen(penBrush, PenWidth::Frame));
+     const qreal radius = roundButton ? roundRadius : frameRadius(PenWidth::Frame);
+-    painter->drawRoundedRect(frameRect, radius, radius);
++    GlassCorner::draw(painter, frameRect, radius, roundButton ? QRectF() : window);
+ }
+ 
+ //______________________________________________________________________________
+@@ -1643,7 +1645,7 @@
+ }
+ 
+ //______________________________________________________________________________
+-void Helper::renderRoundedRectShadow(QPainter *painter, const QRectF &rect, const QColor &color, qreal radius) const
++void Helper::renderRoundedRectShadow(QPainter *painter, const QRectF &rect, const QColor &color, qreal radius, const QRectF &window) const
+ {
+     if (!color.isValid()) {
+         return;
+@@ -1656,7 +1658,7 @@
+ 
+     painter->setPen(QPen(color, PenWidth::Shadow));
+     painter->setBrush(Qt::NoBrush);
+-    painter->drawRoundedRect(shadowRect, radius, radius);
++    GlassCorner::draw(painter, shadowRect, radius, window);
+ }
+ 
+ //______________________________________________________________________________
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezehelper.h b/kstyle/breezehelper.h
 --- a/kstyle/breezehelper.h
 +++ b/kstyle/breezehelper.h
@@ -543,93 +739,112 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezehelper.h b/kstyle/
  
      //* generic frame
 -    void renderFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline = QColor()) const;
-+    void renderFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline = QColor(), qreal cornerRadius = Metrics::Frame_FrameRadius) const;
++    void renderFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline = QColor(), const QRectF &window = QRectF()) const;
  
      //* generic frame, with separators only on the side
      void renderFrameWithSides(QPainter *, const QRectF &, const QColor &color, Qt::Edges edges, const QColor &outline = QColor()) const;
-@@ -347,6 +347,13 @@
-         return qMax(Metrics::Frame_FrameRadius - (0.5 * penWidth) + bias, 0.0);
-     }
+@@ -201,7 +201,7 @@
+                            const QPalette &palette,
+                            const QHash<QByteArray, bool> &stateProperties,
+                            qreal bgAnimation = AnimationData::OpacityInvalid,
+-                           qreal penAnimation = AnimationData::OpacityInvalid) const;
++                           qreal penAnimation = AnimationData::OpacityInvalid, const QRectF &window = QRectF()) const;
  
-+    //* plasma-glass: the corners of buttons, fields, dropdowns and spin boxes, which follow those of the window's glass
-+    static qreal controlRadius()
-+    {
-+        return s_controlRadius;
-+    }
-+    static inline qreal s_controlRadius = Metrics::Frame_FrameRadius; // (GlassStyle::controlRadius(), by the plugin)
-+
-     //* frame radius with new pen width
-     constexpr qreal frameRadiusForNewPenWidth(const qreal oldRadius, const int penWidth) const
-     {
+     //* toolbutton frame
+     void renderToolBoxFrame(QPainter *, const QRectF &, int tabWidth, const QColor &color) const;
+@@ -307,7 +307,7 @@
+     void renderDecorationButton(QPainter *, const QRectF &, const QColor &, ButtonType, bool inverted) const;
+ 
+     //* generic shadow for rounded rectangles
+-    void renderRoundedRectShadow(QPainter *, const QRectF &, const QColor &, qreal radius) const;
++    void renderRoundedRectShadow(QPainter *, const QRectF &, const QColor &, qreal radius, const QRectF &window = QRectF()) const;
+ 
+     //* generic shadow for ellipses
+     void renderEllipseShadow(QPainter *, const QRectF &, const QColor &) const;
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezestyle.cpp b/kstyle/breezestyle.cpp
 --- a/kstyle/breezestyle.cpp
 +++ b/kstyle/breezestyle.cpp
-@@ -4077,7 +4077,7 @@
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include "breezestyle.h"
++#include "breezeglasscorner.h"
+ 
+ #include "breezeanimations.h"
+ #include "breezeblurhelper.h"
+@@ -4077,7 +4078,7 @@
          const auto &background = palette.color(QPalette::Base);
          const auto outline(hasHighlightNeutral(widget, option, mouseOver, hasFocus) ? _helper->neutralText(palette).lighter(mouseOver || hasFocus ? 150 : 100)
                                                                                      : _helper->frameOutlineColor(palette, mouseOver, hasFocus, opacity, mode));
 -        _helper->renderFrame(painter, rect, background, outline);
-+        _helper->renderFrame(painter, rect, background, outline, Helper::controlRadius());
++        _helper->renderFrame(painter, rect, background, outline, GlassCorner::window(option, widget));
      }
  
      return true;
-@@ -4595,7 +4595,7 @@
-         // NOTE: working around weird issue with flat toolbuttons having unusually wide rects
-         const auto clipRect = baseRect.adjusted(0, 0, flat ? -Metrics::ToolButton_InlineIndicatorWidth - Metrics::ToolButton_ItemSpacing * 2 : 0, 0);
-         painter->setClipRect(visualRect(option, clipRect));
--        baseRect.adjust(0, 0, Metrics::Frame_FrameRadius + PenWidth::Shadow, 0);
-+        baseRect.adjust(0, 0, qCeil(Helper::controlRadius()) + PenWidth::Shadow, 0);
-         baseRect = visualRect(option, baseRect);
-     }
+@@ -4563,7 +4564,7 @@
+     stateProperties["isActiveWindow"] = widget ? widget->isActiveWindow() : true;
+     stateProperties["roundButton"] = roundButton;
  
-@@ -5013,7 +5013,7 @@
-     QRect baseRect = option->rect;
-     const auto clipRect = visualRect(option, baseRect);
-     painter->setClipRect(clipRect);
--    baseRect.adjust(-Metrics::Frame_FrameRadius - qRound(PenWidth::Shadow), 0, 0, 0);
-+    baseRect.adjust(-qCeil(Helper::controlRadius()) - qRound(PenWidth::Shadow), 0, 0, 0);
-     baseRect = visualRect(option, baseRect);
+-    _helper->renderButtonFrame(painter, option->rect, option->palette, stateProperties, bgAnimation, penAnimation);
++    _helper->renderButtonFrame(painter, option->rect, option->palette, stateProperties, bgAnimation, penAnimation, GlassCorner::window(option, widget));
  
-     QHash<QByteArray, bool> stateProperties;
-@@ -5034,10 +5034,10 @@
-     if (!flat || activeFocus || hovered || down || checked || penAnimation != AnimationData::OpacityInvalid) {
-         painter->setBrush(Qt::NoBrush);
-         if (option->direction == Qt::RightToLeft) {
--            QRectF separatorRect = frameRect.adjusted(0, 0, -Metrics::Frame_FrameRadius - PenWidth::Shadow, 0);
-+            QRectF separatorRect = frameRect.adjusted(0, 0, -qCeil(Helper::controlRadius()) - PenWidth::Shadow, 0);
-             painter->drawLine(separatorRect.topRight(), separatorRect.bottomRight());
-         } else {
--            QRectF separatorRect = frameRect.adjusted(Metrics::Frame_FrameRadius + PenWidth::Shadow, 0, 0, 0);
-+            QRectF separatorRect = frameRect.adjusted(qCeil(Helper::controlRadius()) + PenWidth::Shadow, 0, 0, 0);
-             painter->drawLine(separatorRect.topLeft(), separatorRect.bottomLeft());
-         }
+     return true;
+ }
+@@ -4609,7 +4610,7 @@
+     stateProperties["hasNeutralHighlight"] = hasNeutralHighlight;
+     stateProperties["isActiveWindow"] = widget ? widget->isActiveWindow() : true;
+ 
+-    _helper->renderButtonFrame(painter, baseRect, option->palette, stateProperties, bgAnimation, penAnimation);
++    _helper->renderButtonFrame(painter, baseRect, option->palette, stateProperties, bgAnimation, penAnimation, GlassCorner::window(option, widget));
+     if (painter->hasClipping()) {
+         painter->setClipping(false);
      }
-@@ -6646,6 +6646,8 @@
+@@ -5026,7 +5027,7 @@
+     stateProperties["hasNeutralHighlight"] = hasNeutralHighlight;
+     stateProperties["isActiveWindow"] = widget ? widget->isActiveWindow() : true;
+ 
+-    _helper->renderButtonFrame(painter, baseRect, option->palette, stateProperties, bgAnimation, penAnimation);
++    _helper->renderButtonFrame(painter, baseRect, option->palette, stateProperties, bgAnimation, penAnimation, GlassCorner::window(option, widget));
+ 
+     QRectF frameRect = _helper->strokedRect(_helper->shadowedRect(baseRect));
+ 
+@@ -6646,9 +6647,10 @@
           * unlike most abstract widget classes.
           */
          innerRect.adjust(1, 1, -1, -1);
-+        innerRadius = std::min(Helper::controlRadius(), innerRect.height() / 2.0);
-+        outerRadius = innerRadius + vmargin;
-         focusFramePath.addRoundedRect(innerRect, innerRadius, innerRadius);
+-        focusFramePath.addRoundedRect(innerRect, innerRadius, innerRadius);
++        const QRectF window = GlassCorner::window(option, widget);
++        focusFramePath.addPath(GlassCorner::frame(innerRect, innerRadius, window));
          outerRect = innerRect.adjusted(-hmargin, -vmargin, hmargin, vmargin);
-         focusFramePath.addRoundedRect(outerRect, outerRadius, outerRadius);
+-        focusFramePath.addRoundedRect(outerRect, outerRadius, outerRadius);
++        focusFramePath.addPath(GlassCorner::frame(outerRect, outerRadius, window));
+     } else if (auto checkBox = qobject_cast<const QCheckBox *>(targetWidget)) {
+         QStyleOptionButton opt;
+         opt.initFrom(checkBox);
+@@ -7862,7 +7864,7 @@
+             stateProperties["hasNeutralHighlight"] = hasNeutralHighlight;
+             stateProperties["isActiveWindow"] = widget ? widget->isActiveWindow() : true;
+ 
+-            _helper->renderButtonFrame(painter, option->rect, option->palette, stateProperties, bgAnimation, penAnimation);
++            _helper->renderButtonFrame(painter, option->rect, option->palette, stateProperties, bgAnimation, penAnimation, GlassCorner::window(option, widget));
+         }
+     }
+ 
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezestyleplugin.cpp b/kstyle/breezestyleplugin.cpp
 --- a/kstyle/breezestyleplugin.cpp
 +++ b/kstyle/breezestyleplugin.cpp
-@@ -5,6 +5,8 @@
+@@ -5,6 +5,7 @@
   */
  
  #include "breezestyleplugin.h"
 +#include "breezeglassstyle.h"
-+#include "breezehelper.h"
  #include "breezestyle.h"
  
  #include <QApplication>
-@@ -15,6 +17,10 @@
+@@ -15,6 +16,9 @@
  QStyle *StylePlugin::create(const QString &key)
  {
      if (key.compare(QLatin1String("breeze"), Qt::CaseInsensitive) == 0) {
-+        Helper::s_controlRadius = GlassStyle::controlRadius(); // plasma-glass
 +        if (GlassStyle::wanted()) {
 +            return new GlassStyle(new Style);
 +        }

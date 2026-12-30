@@ -1,30 +1,3 @@
-diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp b/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
---- a/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
-+++ b/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
-@@ -10,6 +10,7 @@
- 
- #include "plasmadesktopunits.h"
- 
-+#include <KConfig>
- #include <KConfigGroup>
- #include <KSharedConfig>
- 
-@@ -32,6 +33,15 @@
-         updateAnimationSpeed();
-     });
-     updateAnimationSpeed();
-+
-+    // What Kirigami draws itself (messages, cards, dialogs in a window) is as round as Breeze's buttons are with a Liquid Glass
-+    // style: the same sum as breezeglassstyle.cpp's controlRadius()
-+    const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
-+    const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
-+    const QString theme = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString());
-+    if (windows.readEntry("enabled", true) && theme.startsWith(QLatin1String("liquid-glass"))) {
-+        setcornerRadius(qMax(windows.readEntry("radius", 20.0) - 6, cornerRadius()));
-+    }
- }
- 
- // Copy from plasma-framework/src/declarativeimports/core/units.cpp, since we don't want to depend on plasma-framework here
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/CheckDelegate.qml b/org.kde.desktop/CheckDelegate.qml
 --- a/org.kde.desktop/CheckDelegate.qml
 +++ b/org.kde.desktop/CheckDelegate.qml
@@ -652,7 +625,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/CMakeLists.txt b/plugin/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/glassparts.cpp
 --- a/plugin/glassparts.cpp
 +++ b/plugin/glassparts.cpp
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,67 @@
 +/*
 +    SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-or-later
 +*/
@@ -700,6 +673,11 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/
 +
 +bool GlassParts::has(QWindow *window) const
 +{
++    return isGlass(window);
++}
++
++bool GlassParts::isGlass(QWindow *window)
++{
 +    if (!enabled() || !window) {
 +        return false;
 +    }
@@ -718,7 +696,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.cpp b/plugin/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.h b/plugin/glassparts.h
 --- a/plugin/glassparts.h
 +++ b/plugin/glassparts.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,28 @@
 +/*
 +    plasma-glass: whether a window is a sheet of Liquid Glass (System Settings, Info Center, Plasma's own settings), so
 +    lists, menus and scroll bars in it look like parts of that glass.
@@ -745,4 +723,132 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/glassparts.h b/plugin/gl
 +
 +    static bool enabled();
 +    Q_INVOKABLE bool has(QWindow *window) const;
++    static bool isGlass(QWindow *window);
 +};
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/kquickstyleitem.cpp b/plugin/kquickstyleitem.cpp
+--- a/plugin/kquickstyleitem.cpp
++++ b/plugin/kquickstyleitem.cpp
+@@ -9,10 +9,12 @@
+ */
+ 
+ #include "kquickstyleitem_p.h"
++#include "glassparts.h"
+ 
+ #include <QApplication>
+ #include <QPainter>
+ #include <QPixmapCache>
++#include <QQuickRenderControl>
+ #include <QQuickWindow>
+ #include <QSGNinePatchNode>
+ #include <QStringBuilder>
+@@ -98,6 +100,8 @@
+             if (ke->key() == Qt::Key_Alt) {
+                 QCoreApplication::sendEvent(this, event);
+             }
++        } else if (event->type() == QEvent::WindowStateChange && GlassParts::enabled()) {
++            QCoreApplication::sendEvent(this, event);
+         }
+     }
+     return false;
+@@ -2084,9 +2088,55 @@
+     return styleNode;
+ }
+ 
++// plasma-glass: the window this is in, in the item's coordinates, if it's glass and the item is a button or field beside one of its
++// round corners. Breeze draws the corner it has there as the window's own (its breezeglasscorner.cpp)
++QRectF KQuickStyleItem::glassWindow() const
++{
++    static constexpr qreal beside = 12; // px from both edges
++    switch (m_itemType) {
++    case Button:
++    case ToolButton:
++    case DelayButton:
++    case Edit:
++    case ComboBox:
++    case SpinBox:
++        break;
++    default:
++        return {};
++    }
++    if (!GlassParts::enabled() || !window()) {
++        return {};
++    }
++    QPoint offset; // (of a QQuickWidget)
++    QWindow *top = QQuickRenderControl::renderWindowFor(window(), &offset);
++    if (!top) {
++        top = window();
++    }
++    const QRectF place(-mapToScene(QPointF()) - offset, top->size());
++    if (std::min(-place.left(), place.right() - width()) > beside || std::min(-place.top(), place.bottom() - height()) > beside
++        || (top->type() != Qt::Window && top->type() != Qt::Dialog) || top->windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen)
++        || !GlassParts::isGlass(top)) {
++        return {};
++    }
++    return place;
++}
++
++// Before each frame, with everything where it's going to be, as nothing tells an item that one it's in has moved (in the render
++// thread, while this one waits for it); and when a window has been maximized, which may come after its last frame
++void KQuickStyleItem::checkGlassWindow()
++{
++    if (isVisible() && glassWindow() != m_glassWindow) {
++        QMetaObject::invokeMethod(this, &QQuickItem::polish, Qt::QueuedConnection);
++    }
++}
++
+ void KQuickStyleItem::updatePolish()
+ {
+     if (isVisible() && width() >= 1 && height() >= 1) { // Note these are reals so 1 pixel is minimum
++        if (const QRectF glass = glassWindow(); glass != m_glassWindow) {
++            m_glassWindow = glass;
++            setProperty("_breeze_glass_window", glass.isEmpty() ? QVariant() : QVariant(glass));
++        }
+         const qreal devicePixelRatio = window() ? window()->effectiveDevicePixelRatio() : qApp->devicePixelRatio();
+         const QSize size = QSize(m_textureWidth > 0 ? m_textureWidth : width(), m_textureHeight > 0 ? m_textureHeight : height()) * devicePixelRatio;
+ 
+@@ -2129,6 +2179,9 @@
+             case QEvent::KeyRelease:
+                 polish();
+                 break;
++            case QEvent::WindowStateChange:
++                checkGlassWindow();
++                break;
+             default:
+                 Q_ASSERT(false); // other events should have been filtered out
+         }
+@@ -2139,6 +2192,12 @@
+ 
+ void KQuickStyleItem::itemChange(QQuickItem::ItemChange change, const QQuickItem::ItemChangeData &value)
+ {
++    if (change == QQuickItem::ItemSceneChange && GlassParts::enabled()) {
++        disconnect(m_glassConnection);
++        if (value.window) {
++            m_glassConnection = connect(value.window, &QQuickWindow::beforeSynchronizing, this, &KQuickStyleItem::checkGlassWindow, Qt::DirectConnection);
++        }
++    }
+     if (change == QQuickItem::ItemVisibleHasChanged || change == QQuickItem::ItemEnabledHasChanged || change == QQuickItem::ItemDevicePixelRatioHasChanged) {
+         polish();
+     }
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/plugin/kquickstyleitem_p.h b/plugin/kquickstyleitem_p.h
+--- a/plugin/kquickstyleitem_p.h
++++ b/plugin/kquickstyleitem_p.h
+@@ -502,6 +502,8 @@
+ 
+ private:
+     void updateWindow(QWindow *window);
++    QRectF glassWindow() const;
++    void checkGlassWindow();
+     int padding(Qt::Edge edge) const;
+     QIcon iconFromIconProperty() const;
+     const char *classNameForItem() const;
+@@ -555,6 +557,10 @@
+ 
+     QSharedPointer<KQuickStyleItemEventListener> m_eventListener;
+ 
++    // plasma-glass: see glassWindow()
++    QRectF m_glassWindow;
++    QMetaObject::Connection m_glassConnection;
++
+     static std::unique_ptr<QStyle> s_style;
+ };
+ 

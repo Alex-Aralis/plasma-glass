@@ -8,6 +8,26 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: small corners again, but for the one in the window's corner
+
+The user, of the pills below, the same day: "I don't like the pill thing. would rather see a matched squircle bottom right corner on
+the button instead of a whole pill. also on a fan of the other locations the pills are showing up." ("not a fan", as it was taken.)
+
+- All of the entry below went: 5 px everywhere in Breeze again, Kirigami's shapes 5, the patches to libplasma and kcmutils, and in
+  the Plasma style fields 10, highlights 12, tabs and the panel's pills 8. Its frosted buttons stayed, with 5 px, which fit a
+  checkbox too. So did the menu bars', toolbars' and flat buttons' grey instead of blue frames (2026-12-28), but not as pills.
+- The matched corner isn't a rounder one but the effect's outline again. The window's reaches 43 px along each edge, |x|^n + |y|^n = 1
+  with n = 4, and its middle lies 6.9 px in. The button's starts to turn at the same places, 43 px less the gap, with the n that
+  puts its middle at the gap's distance from the window's. Measured, the gap along the curve is 5.9 to 6.0 px where it's 6 along
+  the edges. The curve takes all of a button's height; it ends where the next corner begins.
+- It's for whatever is within 12 px of both edges: the last button of a dialog, "File" in a menu bar, the menu button at a toolbar's end, a
+  search field at the top left; their frame, shadow, focus ring and what lights up. Not in menus and popups.
+- A style knows a widget's place in its window, but not a QML item's. The style item works it out before each frame, as nothing tells an
+  item that one around it has moved, and hands it to Breeze in a property. Items away from the corners aren't repainted by that.
+- Maximized, "Apply" kept its curve in the first try: the window is told its new state after it has painted itself in its new size.
+  Both repaint on that event now. Tiled windows have square corners at the screen's edges, but Qt keeps that to itself (only in its private Wayland
+  classes), so the curve stays there.
+
 ## 2026-12-30: buttons as round as the corners they're in
 
 The user, with a picture of System Settings' Apply button (5 px corners) in the window's corner (20 px): "either make these

@@ -9,7 +9,7 @@
 #      `plasmashell` and `kcm-keys` compile them)
 # Needs the source tarballs in Portage's DISTDIR (kept after a build; otherwise `emerge --fetchonly
 # kde-plasma/plasma-workspace kde-plasma/milou kde-plasma/kwin kde-plasma/plasma-desktop kde-plasma/systemsettings
-# kde-plasma/breeze kde-plasma/libplasma kde-frameworks/qqc2-desktop-style kde-frameworks/kcmutils`).
+# kde-plasma/breeze kde-frameworks/qqc2-desktop-style`).
 # Exit status 1 on any failure.
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -186,13 +186,10 @@ prepare kde-plasma/kwin
 prepare kde-plasma/plasma-desktop
 prepare kde-plasma/systemsettings
 prepare kde-plasma/breeze
-prepare kde-plasma/libplasma
 prepare kde-frameworks/qqc2-desktop-style
-prepare kde-frameworks/kcmutils
 PW=$(cat "$WORK/plasma-workspace.dir" 2>/dev/null || true)
 MI=$(cat "$WORK/milou.dir" 2>/dev/null || true)
 PD=$(cat "$WORK/plasma-desktop.dir" 2>/dev/null || true)
-LP=$(cat "$WORK/libplasma.dir" 2>/dev/null || true)
 
 echo "QML"
 if [ -n "$PW" ]; then
@@ -208,7 +205,6 @@ fi
 [ -n "$PD" ] && load_qml "Shortcuts page main.qml (+ ShortcutActionDelegate.qml)" "$PD/kcms/keys/ui/main.qml" compile
 # an applet only instantiates inside plasmashell, so compile only
 [ -n "$PD" ] && load_qml "Kickoff main.qml" "$PD/applets/kickoff/main.qml" compile
-[ -n "$LP" ] && load_qml "Plasma's checkbox (CheckIndicator.qml)" "$LP/src/declarativeimports/plasmacomponents3/CheckIndicator.qml" compile
 
 echo "C++"
 if [ -n "$PW" ] && [ -f "$PW/krunner/view.cpp" ]; then

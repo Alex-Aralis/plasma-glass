@@ -110,14 +110,16 @@ Each has its story in HISTORY.md.
   them on top (`GlassLine.qml`). Never lay a line over another: at 1.1 they come out two rows thick. Look at floating, maximized
   and tiled windows.
 - Windows have corners of 20 px: at the end of a bar nothing sits in them (`clearCorners()` in Breeze's patch, `ToolBar.qml` in
-  qqc2-desktop-style's), and what lights up there is a pill, not a frame with small corners of its own. A scroll bar's handle
+  qqc2-desktop-style's), and what lights up there follows them (next rule). A scroll bar's handle
   stops where the curve begins, 17 px from the edge (`clearOfCorners()`, `ScrollBar.qml`'s `__room`); shorten the bar, not what's
   drawn, or it's clicked elsewhere than seen. Look at all four corners of a window, with the pointer on what's in them and
   scrolled to the very end.
-- What lies in a corner follows it: its radius is the corner's less the gap between them. Buttons, fields and Kirigami's shapes
-  14 (a window's 20 - 6: `controlRadius()` in Breeze's patch, `plasmadesktopunits.cpp` in qqc2-desktop-style's; a popup's 26 - 12:
-  generate.py's `CONTROL_R`), pills on the panel 11 (16 - 4, and one so that two fit). Or it fills the space (rows, tabs). What's
-  smaller than 28 px needs a radius of its own, and KSvg never shrinks a frame's corner tiles: two that don't fit overlap.
+- Corners are small (5 px, Breeze's), and no pills: the user doesn't like them ("would rather see a matched squircle bottom right
+  corner on the button instead of a whole pill"). Only the one corner of a button or field that lies in a window's corner follows
+  it, as the effect's own curve moved in by the gap (`breezeglasscorner.cpp` in Breeze's patch; outline.glsl's `softBox()`, so
+  change them together). What draws a frame there passes `GlassCorner::window()` on; for QML `glassWindow()` in
+  qqc2-desktop-style's `kquickstyleitem.cpp` says where the window is. Maximized windows have square corners and so do their
+  buttons; a tiled one's buttons keep the curve, as Qt doesn't tell a program that it's tiled.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.
@@ -194,4 +196,4 @@ Each has its story in HISTORY.md.
 - `popup.sh notify` at `WIDTH=1600 HEIGHT=1000 SCALE=1.1` crashes the preview's plasmashell every time, in Qt's
   `QWaylandXdgSurface::applyConfigure()` (a black picture; 2026-12-30, with the packages of the day before too). At 1920x1200 it
   never did. Not looked into; plasmashell's own crash there would be the same Qt code.
-- With two rows of tasks the pills' corners (15 px each with their gap) don't quite fit a row of a 44 px panel.
+- With two rows of tasks the pills' corners (12 px each with their gap) don't quite fit a row of a 44 px panel.

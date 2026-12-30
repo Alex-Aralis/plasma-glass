@@ -150,7 +150,7 @@ Both scripts are safe to re-run. `./install.sh --help` lists options for skippin
 | `~/.local/share/plasma/look-and-feel/plasma-glass.liquid-glass{,-light,-dark-frost}/`, `kdeglobals` `[KDE] DefaultDarkLookAndFeel`, `DefaultLightLookAndFeel` | the Liquid Glass global themes, and KDE's default dark and light ones |
 | `krunnerrc`, `kdeglobals`, `kglobalshortcutsrc` | settings from [`desktop/plasma-settings.sh`](desktop/plasma-settings.sh) |
 | `~/.local/share/icons/hicolor/scalable/places/plasmaglass-app-grid-symbolic.svg`, the start menu's `icon` in `plasma-org.kde.plasma.desktop-appletsrc` | the start menu's app grid, and the settings script putting it on the button |
-| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings,breeze,libplasma}/`, `/etc/portage/patches/kde-frameworks/{qqc2-desktop-style,kcmutils}/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, `breeze-glass-style.patch`, `libplasma-checkbox-frame.patch`, `qqc2-desktop-style-glass-lists.patch`, `kcmutils-thumbnail-corners.patch`, beside kde-fixes' |
+| `/etc/portage/patches/kde-plasma/{plasma-workspace,milou,kwin,plasma-desktop,systemsettings,breeze}/`, `/etc/portage/patches/kde-frameworks/qqc2-desktop-style/` | the patches (root): `plasma-workspace-tweaks.patch`, `milou-section-headers.patch`, `kwin-window-behavior-tabs.patch`, `plasma-desktop-tweaks.patch`, `systemsettings-glass-sidebar.patch`, `breeze-glass-style.patch`, `qqc2-desktop-style-glass-lists.patch`, beside kde-fixes' |
 | `/usr/lib64/qt6/plugins/kwin/effects/plugins/liquidglass.so`, `/usr/local/lib64/plasma-glass/`, `/usr/local/share/plasma-glass/`, `/etc/portage/env/kde-plasma/kwin` | the Liquid Glass effect: KWin's link to the build in use, the build, its source and tool (for Portage's hook), the hook (root) |
 | `kwinrc` `[Plugins] blurEnabled`, `liquidglassEnabled`; `~/.local/bin/plasma-glass-reload-kwin` | the effect in place of the built-in blur; swaps a new build into the running KWin |
 
@@ -291,7 +291,7 @@ lines; the tuning window rewrites the file as you move its sliders):
 | `[Windows]` | `enabled` | true | windows of KDE's programs and settings windows are glass, and the menus those programs open |
 | | `glass` | the list [below](#windows-of-glass) | whose windows (the programs' file names or window classes, with commas between), in place of that list; other apps work as far as they paint their backgrounds in the colour scheme's flat colours |
 | | `tint` | 0.62 | how much of the window's own background colour lies over the glass (0-1; 1: all of it) |
-| | `radius` | 20 | px, their corners (menus at most 12); buttons and fields in all programs have 6 less (when a program starts) |
+| | `radius` | 20 | px, their corners (menus at most 12); a button in one follows it (when its program starts) |
 | `[Power]` | `save` | profile | when the rim's light keeps still and waves die down sooner: `profile`: in the power-saver profile, `battery`: on battery, `always`, `never` |
 
 Keys from before the liquid was simulated (`widening`, `lifetime`, `ringing`, `edgeFade`, `standoff`,
@@ -302,7 +302,7 @@ KWin's environment still overrides the glass for experiments (`KWIN_LIQUID_GLASS
 ## Patches
 
 The patches were made against Plasma 6.7.6 and KDE Frameworks 6.33.0. Portage re-applies them whenever plasma-workspace, milou,
-kwin, plasma-desktop, systemsettings, breeze, libplasma, qqc2-desktop-style or kcmutils is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
+kwin, plasma-desktop, systemsettings, breeze or qqc2-desktop-style is rebuilt, together with kde-fixes' patches for the same packages (they change other files). If a
 future version changes the patched lines, that build stops at the patch step until the patch is
 refreshed.
 
@@ -390,20 +390,15 @@ refreshed.
 - `breeze-glass-style.patch` (kde-plasma/breeze, whose widget style draws KDE's programs made with Qt Widgets: Dolphin, Kate,
   Konsole, Ark, KCalc, the file dialogs, System Settings' older pages): in a program whose windows are glass, rows of lists,
   trees and menus are lit from edge to edge in the text's colour instead of framed in the highlight's, icons side by side get a
-  lit square, and a scroll bar is a handle without a track. What lights up in menu bars, toolbars and status bars is a pill, and
-  those bars (and Konsole's last line) keep clear of the window's round corners (`GlassStyle`, around Breeze's own style). Other programs, and all
-  of them without the glass, get Breeze as it is, but for one thing: with a Liquid Glass style, buttons, fields and dropdowns are
-  as round in every program as fits a window's corner they're in, 14 px (`[Windows] radius` less the 6 px between them)
-- `libplasma-checkbox-frame.patch` (kde-plasma/libplasma): Plasma draws a checkbox with a button's frame, at 16 px, too small for
-  corners like these. It takes a frame of its own from the style where there is one (`checkbox-normal`, `-hover` and `-focus` in
-  `widgets/button`)
-- `kcmutils-thumbnail-corners.patch` (kde-frameworks/kcmutils): the frames around the pictures in System Settings' grids (themes,
-  colours, wallpapers) don't get as round as the buttons, as the pictures in them are square
+  lit square, and a scroll bar is a handle without a track. What lights up in menu bars, toolbars and status bars is
+  grey too, and those bars (and Konsole's last line) keep clear of the window's round corners. A button or field in one of those
+  corners follows it with the one of its own that lies there; the others stay small (`GlassStyle`, around Breeze's own style, and
+  `breezeglasscorner.cpp`). Other programs, and all of them without the glass, get Breeze as it is
 - `qqc2-desktop-style-glass-lists.patch` (kde-frameworks/qqc2-desktop-style, which draws the controls of KDE's QML programs): in
   a program whose windows are glass, the rows of lists, dropdowns and menus are lit from edge to edge instead of framed in the
   highlight colour, and a scroll bar is a handle without a track or a line, under which the rows go on. Plasma's own settings
-  windows have it too. Other programs, and all of them without the glass, look as before, but for Kirigami's own shapes
-  (messages, cards, dialogs in a window), which are as round as Breeze's buttons with a Liquid Glass style
+  windows have it too. It also tells Breeze where a button or field lies in its window, for the corners. Other programs, and all
+  of them without the glass, look as before
 - `plasma-desktop-tweaks.patch` (kde-plasma/plasma-desktop; `plasma-desktop-shortcut-search.patch` until
   2026-10-22)
   - the panel: a floating panel that docks (a window touches it) keeps its popups floating, a gap from the
