@@ -1,3 +1,68 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/kickoff/Footer.qml b/applets/kickoff/Footer.qml
+--- a/applets/kickoff/Footer.qml
++++ b/applets/kickoff/Footer.qml
+@@ -37,6 +37,16 @@
+     spacing: kickoff.backgroundMetrics.spacing
+     position: PC3.ToolBar.Footer
+ 
++    // plasma-glass: the first tab lies in the popup's round corner. A style with its own highlight for there gets the tab's
++    // room out to the popup's side, so that it can follow the corner, as far from the side as from the bottom
++    KSvg.FrameSvgItem {
++        id: cornerTab
++        visible: false
++        imagePath: "widgets/tabbar"
++        prefix: [root.mirrored ? "south-active-tab-right-end" : "south-active-tab-left-end", "south-active-tab"]
++        readonly property real toSide: usedPrefix.endsWith("-end") ? root.leftPadding : 0
++    }
++
+     PC3.TabBar {
+         id: tabBar
+ 
+@@ -44,7 +54,7 @@
+ 
+         focus: true
+ 
+-        width: root.preferredTabBarWidth > 0 ? root.preferredTabBarWidth : undefined
++        width: root.preferredTabBarWidth > 0 ? root.preferredTabBarWidth + cornerTab.toSide : undefined
+         implicitWidth: contentWidth + leftPadding + rightPadding
+         implicitHeight: contentHeight + topPadding + bottomPadding
+ 
+@@ -55,6 +65,7 @@
+         anchors {
+             top: parent.top
+             left: parent.left
++            leftMargin: -cornerTab.toSide
+             bottom: parent.bottom
+         }
+ 
+@@ -82,7 +93,8 @@
+                 anchors.topMargin: -root.topPadding
+                 anchors.bottomMargin: -root.bottomPadding
+                 imagePath: "widgets/tabbar"
+-                prefix: tabBar.position === PC3.TabBar.Header ? "north-active-tab" : "south-active-tab"
++                prefix: tabBar.position === PC3.TabBar.Header ? "north-active-tab"
++                    : Math.abs(x - applicationsTab.x) < Kirigami.Units.gridUnit ? cornerTab.usedPrefix : "south-active-tab"
+             }
+             keyNavigationEnabled: false
+         }
+@@ -90,7 +102,7 @@
+         PC3.TabButton {
+             id: applicationsTab
+             focus: true
+-            width: tabBar.tabWidth
++            width: tabBar.tabWidth + cornerTab.toSide
+             anchors.top: tabBarListView.contentItem.top
+             anchors.bottom: tabBarListView.contentItem.bottom
+             anchors.topMargin: -root.topPadding
+@@ -158,7 +170,7 @@
+         }
+ 
+         // available width for leaveButtons
+-        maximumWidth: root.availableWidth - tabBar.width - root.spacing
++        maximumWidth: root.availableWidth - tabBar.width + cornerTab.toSide - root.spacing
+ 
+         Keys.onUpPressed: event => {
+             kickoff.lastCentralPane.forceActiveFocus(Qt.BacktabFocusReason);
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/kickoff/main.qml b/applets/kickoff/main.qml
 --- a/applets/kickoff/main.qml
 +++ b/applets/kickoff/main.qml
@@ -56,7 +121,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/kickoff/main.qml b/appl
 +        readonly property Item expandedFeedback: ancestor(item => item.expandedFeedback !== undefined)?.expandedFeedback ?? null
 +        function shiftFeedback() {
 +            if (expandedFeedback) {
-+                expandedFeedback.transform = [edgeShift];
++                expandedFeedback.shift = Qt.binding(() => compactRoot.edgeOffset);
 +            }
 +        }
 +        onExpandedFeedbackChanged: shiftFeedback()
@@ -140,42 +205,118 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/pager/qml/main.qml b/ap
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/showdesktop/main.qml b/applets/showdesktop/main.qml
 --- a/applets/showdesktop/main.qml
 +++ b/applets/showdesktop/main.qml
-@@ -138,6 +138,8 @@
+@@ -115,6 +115,7 @@
+ 
+         // Active/not active indicator
+         KSvg.FrameSvgItem {
++            id: openItem
+             Accessible.name: i18nc("@label Accessible name", "Minimize All Applet Active Indicator")  // qmllint disable unqualified
+             property var containerMargins: {
+                 let item = this;
+@@ -127,17 +128,38 @@
+                 return undefined;
+             }
+ 
++            // plasma-glass: at a floating panel's round end, a style's own highlight for there, laid out from the
++            // glass's very edge so that it can keep as far from the side as from the panel's top and bottom
++            readonly property Item panelView: { // Panel.qml
++                mouseArea.Window.window; // look again once the applet is in the panel's window
++                let item = mouseArea.parent;
++                while (item && item.floatingness === undefined) {
++                    item = item.parent;
++                }
++                return item;
++            }
++            readonly property bool roundEnds: !root.vertical && panelView !== null && panelView.floatingness > 0
++            readonly property real toLeft: roundEnds ? mouseArea.Kirigami.ScenePosition.x - panelView.leftFloatingPadding : Infinity
++            readonly property real toRight: roundEnds ? panelView.width - panelView.rightFloatingPadding - mouseArea.Kirigami.ScenePosition.x - mouseArea.width : Infinity
++            readonly property list<string> endPrefix: !roundEnds ? []
++                : toLeft <= panelView.leftPadding + 1 ? ["open-item-left-end"]
++                : toRight <= panelView.rightPadding + 1 ? ["open-item-right-end"] : []
++
+             anchors {
+                 fill: parent
+                 property bool returnAllMargins: true
+                 // The above makes sure margin is returned even for side margins
+                 // that would be otherwise turned off.
+                 topMargin: !root.vertical && containerMargins ? -containerMargins('top', returnAllMargins) : 0
+-                leftMargin: root.vertical && containerMargins ? -containerMargins('left', returnAllMargins) : 0
+-                rightMargin: root.vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
++                leftMargin: root.vertical && containerMargins ? -containerMargins('left', returnAllMargins)
++                    : openItem.usedPrefix === "open-item-left-end" ? -openItem.toLeft : 0
++                rightMargin: root.vertical && containerMargins ? -containerMargins('right', returnAllMargins)
++                    : openItem.usedPrefix === "open-item-right-end" ? -openItem.toRight : 0
                  bottomMargin: !root.vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
              }
              imagePath: "widgets/tabbar"
 +            // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
-+            enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
++            enabledBorders: usedPrefix.startsWith("open-item") ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
              visible: opacity > 0
              prefix: {
                  let prefix;
-@@ -157,7 +159,7 @@
+@@ -157,7 +179,7 @@
                  if (!hasElementPrefix(prefix)) {
                      prefix = "active-tab";
                  }
 -                return prefix;
-+                return ["open-item", prefix];
++                return [...endPrefix, "open-item", prefix];
              }
              opacity: root.activeController.active ? 1 : 0
  
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/desktoppackage/contents/applet/CompactApplet.qml b/desktoppackage/contents/applet/CompactApplet.qml
 --- a/desktoppackage/contents/applet/CompactApplet.qml
 +++ b/desktoppackage/contents/applet/CompactApplet.qml
-@@ -130,6 +130,8 @@
-             rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
+@@ -119,17 +119,40 @@
+             return undefined;
+         }
+ 
++        // plasma-glass: at a floating panel's round end, a style's own highlight for there, laid out from the
++        // glass's very edge so that it can keep as far from the side as from the panel's top and bottom
++        readonly property Item panelView: { // Panel.qml
++            root.Window.window; // look again once the applet is in the panel's window
++            let item = root.parent;
++            while (item && item.floatingness === undefined) {
++                item = item.parent;
++            }
++            return item;
++        }
++        readonly property bool roundEnds: !root.vertical && panelView !== null && panelView.floatingness > 0
++        readonly property real toLeft: roundEnds ? root.Kirigami.ScenePosition.x - panelView.leftFloatingPadding : Infinity
++        readonly property real toRight: roundEnds ? panelView.width - panelView.rightFloatingPadding - root.Kirigami.ScenePosition.x - root.width : Infinity
++        readonly property list<string> endPrefix: !roundEnds ? []
++            : toLeft <= panelView.leftPadding + 1 ? ["open-item-left-end"]
++            : toRight <= panelView.rightPadding + 1 ? ["open-item-right-end"] : []
++        // how far the applet moves its icon along the panel (Kickoff, at the panel's ends): this goes along
++        property real shift: 0
++
+         anchors {
+             fill: parent
+             property bool returnAllMargins: true
+             // The above makes sure margin is returned even for side margins, that
+             // would be otherwise turned off.
+-            bottomMargin: !vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : 0
+-            topMargin: !vertical && containerMargins ? -containerMargins('top', returnAllMargins) : 0
+-            leftMargin: vertical && containerMargins ? -containerMargins('left', returnAllMargins) : 0
+-            rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins) : 0
++            bottomMargin: !vertical && containerMargins ? -containerMargins('bottom', returnAllMargins) : vertical ? -expandedItem.shift : 0
++            topMargin: !vertical && containerMargins ? -containerMargins('top', returnAllMargins) : vertical ? expandedItem.shift : 0
++            leftMargin: vertical && containerMargins ? -containerMargins('left', returnAllMargins)
++                : expandedItem.usedPrefix === "open-item-left-end" ? -expandedItem.toLeft : expandedItem.shift
++            rightMargin: vertical && containerMargins ? -containerMargins('right', returnAllMargins)
++                : expandedItem.usedPrefix === "open-item-right-end" ? -expandedItem.toRight : -expandedItem.shift
          }
          imagePath: "widgets/tabbar"
 +        // plasma-glass: a style's own highlight for an open item, or no line at the panel's edge, only a style's fill
-+        enabledBorders: usedPrefix === "open-item" ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
++        enabledBorders: usedPrefix.startsWith("open-item") ? KSvg.FrameSvg.AllBorders : KSvg.FrameSvg.NoBorder
          visible: opacity > 0
          prefix: {
              let prefix;
-@@ -149,7 +151,7 @@
+@@ -149,7 +172,7 @@
              if (!hasElementPrefix(prefix)) {
                  prefix = "active-tab";
              }
 -            return prefix;
-+            return ["open-item", prefix];
++            return [...endPrefix, "open-item", prefix];
          }
          opacity: root.plasmoidItem.expanded ? 1 : 0
          Behavior on opacity {

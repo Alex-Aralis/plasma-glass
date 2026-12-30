@@ -122,6 +122,10 @@ Each has its story in HISTORY.md.
   one edge as from the other: give bars such margins (`GlassCorner::evened()` takes a few px off what's lit where a program doesn't).
   Maximized windows have square corners and so do their buttons; a tiled one's buttons keep the curve, as Qt doesn't tell a program
   that it's tiled.
+- On the panel and in Plasma's popups it's the same: 5 px, and what's in the glass's own corner follows it, 4 px off all round
+  (`lit_frame()` and `matched_corner()` in generate.py: the item at a floating panel's end, the start menu's first tab). The frame starts at
+  the glass's edge and holds the gap itself, so whatever draws it has to reach out to there (plasma-desktop's patch). Rows of
+  tiles that are higher than the frame lie over each other, a bright line: on a 32 px panel two of 15 px fit.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.
@@ -200,4 +204,3 @@ Each has its story in HISTORY.md.
   never did. Not looked into; plasmashell's own crash there would be the same Qt code.
 - The preview's plasmashell also crashes about every other time it's shut down after `popup.sh OUT.png config` (`exit()` while a window's
   render thread still runs; with the versions before and after 2026-12-30 alike). The picture is taken by then.
-- With two rows of tasks the pills' corners (12 px each with their gap) don't quite fit a row of a 44 px panel.

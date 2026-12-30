@@ -19,8 +19,9 @@ notification cruft trimmed.
   still (the style turns off Plasma's adaptive transparency, which made a docked panel opaque). Docked,
   it has no rim and casts no shadow, as glass attached to the screen's edge, and its popups keep floating
   clear of it with all their corners rounded, as they do from the floating panel (all three with the
-  patches). On it, windows' buttons and the item whose popup is open are soft pills
-  of light in the glass, as are the start menu's tabs; the pager's desktops are rectangles, as the screen is, with their windows
+  patches). On it, windows' buttons and the item whose popup is open are light in the
+  glass with small corners, as are the start menu's tabs; what lies in the glass's own corner follows it (the item at a floating
+  panel's round end, the start menu's first tab; with the patches). The pager's desktops are rectangles, as the screen is, with their windows
   in them round or square as they are. The start menu's button is a grid of nine squares, centred between the glass's edge and the
   next applet whether the panel floats or is docked. Everything else falls back to Breeze, and colours follow your colour scheme. With the Liquid Glass effect (a KWin plugin, see Patches), the dark style's
   glass is frosted lightly and rounds off at the edge like a lens: what's behind bends there and parts
@@ -406,13 +407,17 @@ refreshed.
     A panel set not to float keeps Plasma's choice ("Floating applets" in its settings). Docked, it draws
     the style's `docked` pieces where the style has them (Liquid Glass: no rim)
   - the item whose popup is open (start menu, tray icons with the plasma-workspace patch, Show Desktop) has no line at the
-    panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: a pill)
+    panel's edge, but the style's own highlight where it has one (`open-item` in `widgets/tabbar`; Liquid Glass: light with small corners).
+    At a floating panel's round end that's `open-item-left-end` or `-right-end`, if the style has them, laid out from the glass's
+    very edge: Liquid Glass's follow the end, 4 px off it all round
   - the pager draws windows in the shape they have, a little off its desktops' edges, in a style that says how round to draw a
     round one (its frames' inset hints; Liquid Glass does): square when maximized, full screen or frameless and in corners at an
     edge of the screen, otherwise round
   - the start menu (Kickoff) at either end of a panel: its icon sits halfway between the glass's edge and
     the next applet, and moves with the edge as a floating panel docks (stock leaves it where it was, so
-    docked it sat 23 px from the screen's edge and 13 from the pager); its highlight while open moves with it
+    docked it sat 23 px from the screen's edge and 13 from the pager); its highlight while open moves with it.
+    The first tab in its footer reaches out to the popup's side in a style with a highlight for the popup's round corner
+    (`south-active-tab-left-end` or `-right-end`; Liquid Glass's follows it, 4 px off it). Other styles look as before
   - System Settings' Shortcuts page opens on an action: `systemsettings kcm_keys --args "kwin Maximize
     Window"` (the component's id, then the action's name) puts the name in the page's search field,
     selects the component and opens the action's keys, also when the page is already open. Stock takes

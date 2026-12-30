@@ -8,6 +8,22 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: no pills on the panel either
+
+The user, with pictures of the tray's volume icon under its popup and of the taskbar's buttons: "next, not sure about these pills
+down here or over here". They were 24 px high with corners of 8.
+
+- Tried: corners of 5 px, as buttons have, and highlights as high as the panel. Those looked like a piece cut out of the glass, and
+  at the round end they'd have to be cut round as well. So 5 px (`PILL_R`): taskbar, open items, the popups' tabs.
+- With small corners the start menu's button stuck out towards the floating panel's round end. The end is a half circle of 16 px, so
+  the highlight there is one of 12, 4 px off it all round, on that side only; the same at the other end (Show Desktop). A docked
+  panel has square ends, and there it's 5 px all round. On a panel thicker than 32 px the end is a little squarer than that: with
+  44 px the gap would be about 3 px halfway round.
+- The start menu's "Applications" ran into the popup's round corner, with 8 px corners as well: 15 px from the side, 4 from the bottom.
+  Its tab now reaches the popup's side and its highlight follows the corner, 4 px off both edges (3.7 to 4.0 along the curve,
+  calculated). "Places" stayed where it was; the highlight takes the plain shape as soon as it has moved a little.
+- With Breeze's own Plasma style the panel and the start menu are the same to the pixel as before.
+
 ## 2026-12-30: as far from the side as from the top
 
 The user, with a picture of KCalc's open "File" menu: "this is the right idea but seem like it isn't properly maintaining the gap".

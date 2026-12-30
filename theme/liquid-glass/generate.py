@@ -18,6 +18,7 @@ the frame). Re-run after changing the parameters, then reselect the style or res
 
 import gzip
 import json
+import math
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -433,10 +434,10 @@ def viewitem_svg():
     return standalone(parts, 80, 200)
 
 
-# Pills on the panel and in the popups' tab bars, in the text colour like the list highlights, where Breeze has blue boxes with
-# a line along one edge. A style's file stands in for all of Breeze's, so all its elements are here (but for the left, top and
-# right panels' own, which fall back to these).
-PILL_R = 8
+# What's lit on the panel and in the popups' tab bars, in the text colour like the list highlights, where Breeze has blue boxes
+# with a line along one edge; with the buttons' small corners. A style's file stands in for all of Breeze's, so all its elements
+# are here (but for the left, top and right panels' own, which fall back to these).
+PILL_R = BUTTON_R
 PILL_GAP = 4             # from the glass's edge, as the pager's desktops keep off it
 PAGER_WINDOW_R = 3       # a window with round corners in the pager (to scale it would be a third of a pixel)
 PILL = {"minimized": 0.03, "normal": 0.07, "hover": 0.13, "active": 0.19, "active+hover": 0.24, "rim": 0.12}
@@ -446,6 +447,53 @@ def pill(prefix, x0, y0, state, inset, margin, rim=False, color="Text", opacity=
     """A pill's frame, its padding (top, bottom, left, right) beside it."""
     return (glass_frame(prefix, x0, y0, PILL_R, fill=opacity or PILL[state], rim=PILL["rim"] if rim else None, inset=inset, color=color, square=square)
             + margins(prefix, x0 + 50, y0, *margin))
+
+
+def round_corner(r, n=2.0, w=None, h=None):
+    """A top left corner that reaches r px along both edges (n 2: a quarter circle; more: a squircle), as its size and the points
+    from its lower end to its upper right one. With w and h only that much of it: what's left of the curve there, a fraction of a
+    pixel, runs out towards the ends."""
+    w, h = w or r, h or r
+    off = lambda along: r - (r ** n - (r - along) ** n) ** (1 / n)  # how far the curve is from the one edge, that far along it
+    left, above = off(h), off(w)
+    turns = [math.pi / 2 * i / 96 for i in range(97)]
+    points = [(r - r * math.cos(t) ** (2 / n), r - r * math.sin(t) ** (2 / n)) for t in turns]
+    inside = [(x - left * (y / h) ** 3, y - above * (x / w) ** 3) for x, y in points if x < w and y < h]
+    return w, h, [(0, h), *inside, (w, 0)]
+
+
+def matched_corner(r, gap, **size):
+    """The corner of what lies `gap` px off both edges in the glass's corner of radius r, as far from the curve the effect draws
+    there (kwin-effect/shaders/outline.glsl, soft 1) as from the edges."""
+    reach, middle = r * 2.15, r * 0.342893
+    both = 2 * middle - 2 * gap * (1 - math.sqrt(0.5))  # how far in its own middle lies, from both edges together
+    return round_corner(reach - gap, -math.log(2) / math.log(1 - both / (2 * (reach - gap))), **size)
+
+
+def lit_frame(prefix, x0, y0, state, inset, corners, k=16):
+    """A lit frame without a rim whose corners differ (round_corner()s by name, the others as small as PILL_R), `inset` px (left,
+    top, right, bottom) off the frame's edges. Tiles in one row or column are as large as the largest corner there."""
+    paint = f'class="ColorScheme-Text" style="fill:currentColor;fill-opacity:{PILL[state]}"'
+    left, top, right, bottom = inset
+    small = round_corner(PILL_R)
+    corner = lambda name: corners.get(name, small)
+    size = lambda axis, *names: max(corner(name)[axis] for name in names)
+    columns = [("left", 0, left, size(0, "topleft", "bottomleft")), ("", left + size(0, "topleft", "bottomleft"), 0, k)]
+    columns.append(("right", columns[1][1] + k, 0, size(0, "topright", "bottomright")))
+    rows = [("top", 0, top, size(1, "topleft", "topright")), ("", top + size(1, "topleft", "topright"), 0, k)]
+    rows.append(("bottom", rows[1][1] + k, 0, size(1, "bottomleft", "bottomright")))
+    out = []
+    for column, x, dx, w in columns:
+        for row, y, dy, h in rows:
+            name = row + column or "center"
+            points = [(0, h), (0, 0), (w, 0), (w, h)]
+            if row and column:
+                points = [(0, h), *corner(name)[2], (w, 0), (w, h)]
+                points = [(w - px if column == "right" else px, h - py if row == "bottom" else py) for px, py in points]
+            path = " ".join(f"{px + dx:.3f},{py + dy:.3f}" for px, py in points)
+            out.append(tile(f"{prefix}-{name}", x0 + x, y0 + y, w + dx + (right if column == "right" else 0),
+                            h + dy + (bottom if row == "bottom" else 0), f'<polygon points="{path}" {paint}/>'))
+    return "".join(out)
 
 
 def tasks_svg():
@@ -480,13 +528,25 @@ def pager_svg():
 
 def tabbar_svg():
     """widgets/tabbar: the tab that's open in a tab bar (Kickoff's footer), and (open-item: plasma-desktop-tweaks.patch) the
-    panel's item whose popup is open."""
+    panel's item whose popup is open. What lies in the glass's own corner follows it, as far from its side as from its top or
+    bottom: the item at a floating panel's round end (open-item-left-end, -right-end) and the first tab in Kickoff's footer
+    (south-active-tab-left-end, -right-end), which plasma-desktop-tweaks.patch lays out from the glass's very edge."""
     parts = ['<rect id="hint-stretch-borders" x="90" y="0" width="2" height="2" fill="#f60"/>',
              pill("open-item", 0, 0, "active", (1, PILL_GAP), (4, 4, 4, 4))]
     # (Breeze's padding: the tabs' own)
     for i, (side, margin) in enumerate({"south": (10, 10, 6, 6), "north": (10, 10, 6, 6), "west": (5, 5, 4, 8), "east": (5, 5, 8, 4)}.items()):
         parts.append(pill(f"{side}-active-tab", 0, 50 * (i + 1), "active", (3, 4), margin))
-    return standalone(parts, 100, 250)
+    # (a panel's end is a half circle. Two rows of 16 px tiles would lie over each other on a 32 px panel, a bright line, so these
+    # are a pixel shorter than the corner; the tab's are as high as fits its footer)
+    end = round_corner(PANEL_R - PILL_GAP, w=PANEL_R - PILL_GAP - 1, h=PANEL_R - PILL_GAP - 1)
+    tab = matched_corner(R, PILL_GAP, w=40, h=30)
+    for i, (side, other) in enumerate((("left", "right"), ("right", "left"))):
+        inset = lambda beside: (PILL_GAP, PILL_GAP, beside, PILL_GAP) if side == "left" else (beside, PILL_GAP, PILL_GAP, PILL_GAP)
+        parts.append(lit_frame(f"open-item-{side}-end", 110, 100 * i, "active", inset(1), {f"top{side}": end, f"bottom{side}": end}))
+        parts.append(margins(f"open-item-{side}-end", 160, 100 * i, 4, 4, 4, 4))
+        parts.append(lit_frame(f"south-active-tab-{side}-end", 190, 100 * i, "active", inset(3), {f"bottom{side}": tab}))
+        parts.append(margins(f"south-active-tab-{side}-end", 270, 100 * i, 10, 10, 6, 6))
+    return standalone(parts, 300, 250)
 
 
 # ---------------------------------------------------------------------------- variants
