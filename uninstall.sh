@@ -65,9 +65,11 @@ User part removed. To undo the system part (as root):
           /etc/portage/patches/kde-plasma/plasma-desktop/plasma-desktop-tweaks.patch \
           /etc/portage/patches/kde-plasma/systemsettings/systemsettings-glass-sidebar.patch \
           /etc/portage/patches/kde-plasma/breeze/breeze-glass-style.patch \
-          /etc/portage/patches/kde-frameworks/qqc2-desktop-style/qqc2-desktop-style-glass-lists.patch
+          /etc/portage/patches/kde-plasma/libplasma/libplasma-checkbox-frame.patch \
+          /etc/portage/patches/kde-frameworks/qqc2-desktop-style/qqc2-desktop-style-glass-lists.patch \
+          /etc/portage/patches/kde-frameworks/kcmutils/kcmutils-thumbnail-corners.patch
     emerge --oneshot kde-plasma/milou kde-plasma/plasma-workspace kde-plasma/kwin kde-plasma/plasma-desktop \
-        kde-plasma/systemsettings kde-plasma/breeze kde-frameworks/qqc2-desktop-style
+        kde-plasma/systemsettings kde-plasma/breeze kde-plasma/libplasma kde-frameworks/qqc2-desktop-style kde-frameworks/kcmutils
     rm -rf /usr/lib64/qt6/plugins/kwin/effects/plugins/liquidglass.so /usr/local/lib64/plasma-glass \
            /usr/local/share/plasma-glass /etc/portage/env/kde-plasma/kwin /var/cache/plasma-glass
 (kde-fixes' patches for the same packages stay; its uninstall.sh removes them)

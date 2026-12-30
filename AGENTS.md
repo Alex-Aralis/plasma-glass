@@ -114,6 +114,10 @@ Each has its story in HISTORY.md.
   stops where the curve begins, 17 px from the edge (`clearOfCorners()`, `ScrollBar.qml`'s `__room`); shorten the bar, not what's
   drawn, or it's clicked elsewhere than seen. Look at all four corners of a window, with the pointer on what's in them and
   scrolled to the very end.
+- What lies in a corner follows it: its radius is the corner's less the gap between them. Buttons, fields and Kirigami's shapes
+  14 (a window's 20 - 6: `controlRadius()` in Breeze's patch, `plasmadesktopunits.cpp` in qqc2-desktop-style's; a popup's 26 - 12:
+  generate.py's `CONTROL_R`), pills on the panel 11 (16 - 4, and one so that two fit). Or it fills the space (rows, tabs). What's
+  smaller than 28 px needs a radius of its own, and KSvg never shrinks a frame's corner tiles: two that don't fit overlap.
 - Which programs: the same list in three places, `s_sheetApps` here, `GlassStyle::wanted()` in Breeze's patch and `GlassParts` in
   qqc2-desktop-style's. No program that shows pictures or pages (Gwenview, Okular, Spectacle): what's in a background's colour in
   them would be see-through.
@@ -187,4 +191,4 @@ Each has its story in HISTORY.md.
 
 - KWin's own window shortcuts (Alt+F4, Meta+Q) once died during preview work, fixed by a relogin (main box, 2026-10-12). If it comes
   back, see whether `globalShortcutPressed` reaches `/component/kwin` before relogging.
-- With two rows of tasks the pills' corners (12 px each with their gap) don't quite fit a row of a 44 px panel.
+- With two rows of tasks the pills' corners (15 px each with their gap) don't quite fit a row of a 44 px panel.

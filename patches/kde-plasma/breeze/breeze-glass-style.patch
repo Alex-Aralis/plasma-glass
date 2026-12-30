@@ -12,12 +12,13 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/CMakeLists.txt b/kstyle/
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/kstyle/breezeglassstyle.cpp
 --- a/kstyle/breezeglassstyle.cpp
 +++ b/kstyle/breezeglassstyle.cpp
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,434 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
 +
 +#include "breezeglassstyle.h"
++#include "breezemetrics.h"
 +
 +#include <KConfig>
 +#include <KConfigGroup>
@@ -69,6 +70,13 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        QStringLiteral("ksecretprompter"), QStringLiteral("drkonqi")};
 +}
 +
++// whether windows are to be glass at all: with one of its styles in use, and not switched off
++static bool inUse(const KConfigGroup &windows)
++{
++    return windows.readEntry("enabled", true)
++        && KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"));
++}
++
 +bool GlassStyle::wanted()
 +{
 +    static const bool wanted = [] {
@@ -76,11 +84,21 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 +        const QString program = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
 +        const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
 +        const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
-+        return program != QLatin1String("plasmashell") && windows.readEntry("enabled", true)
-+            && windows.readEntry("glass", glassPrograms()).contains(program, Qt::CaseInsensitive)
-+            && KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString()).startsWith(QLatin1String("liquid-glass"));
++        return program != QLatin1String("plasmashell") && inUse(windows)
++            && windows.readEntry("glass", glassPrograms()).contains(program, Qt::CaseInsensitive);
 +    }();
 +    return wanted;
++}
++
++double GlassStyle::controlRadius()
++{
++    // A button in a window's corner is this far from its edges, so its own corner has to be that much tighter for the two to run
++    // side by side. Everywhere, not just there, and in programs that aren't glass too: a button is the same in all of them
++    static constexpr double s_fromEdge = 6;
++    const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
++    const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
++    const double breeze = Metrics::Frame_FrameRadius;
++    return inUse(windows) ? std::max(windows.readEntry("radius", 20.0) - s_fromEdge, breeze) : breeze;
 +}
 +
 +static QColor ink(const QStyleOption *option, double share)
@@ -432,7 +450,7 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.cpp b/k
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kstyle/breezeglassstyle.h
 --- a/kstyle/breezeglassstyle.h
 +++ b/kstyle/breezeglassstyle.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,48 @@
 +/*
 + * plasma-glass: Breeze in a program whose windows are Liquid Glass. Rows of lists and menus and scroll bars look like parts of
 + * the glass: no frames in the highlight's colour, lit from edge to edge, and scroll bars without a track. As those of QML
@@ -457,6 +475,9 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kst
 +    // whether this program's windows are glass, as the effect had it when it was started (GlassSettings: isSheet(), s_sheetApps)
 +    static bool wanted();
 +
++    // how round buttons, fields and dropdowns are, in every program: as the window's glass is round, or as Breeze has them
++    static double controlRadius();
++
 +    using QProxyStyle::polish;
 +    using QProxyStyle::unpolish;
 +    void polish(QPalette &palette) override;
@@ -478,22 +499,138 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezeglassstyle.h b/kst
 +};
 +
 +}
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezehelper.cpp b/kstyle/breezehelper.cpp
+--- a/kstyle/breezehelper.cpp
++++ b/kstyle/breezehelper.cpp
+@@ -472,12 +472,12 @@
+ }
+ 
+ //______________________________________________________________________________
+-void Helper::renderFrame(QPainter *painter, const QRectF &rect, const QColor &color, const QColor &outline) const
++void Helper::renderFrame(QPainter *painter, const QRectF &rect, const QColor &color, const QColor &outline, qreal cornerRadius) const
+ {
+     painter->setRenderHint(QPainter::Antialiasing);
+ 
+     QRectF frameRect(rect);
+-    qreal radius(frameRadius(PenWidth::NoPen));
++    qreal radius(cornerRadius);
+ 
+     // set pen
+     if (outline.isValid()) {
+@@ -727,7 +727,7 @@
+     const qreal roundRadius = std::max(rect.width(), rect.height()) / 2;
+     // Shadow
+     if (isActiveWindow && !(flat || down || checked) && enabled) {
+-        const qreal shadowRadius = roundButton ? roundRadius : Metrics::Frame_FrameRadius - PenWidth::Shadow / 2;
++        const qreal shadowRadius = roundButton ? roundRadius : controlRadius() - PenWidth::Shadow / 2;
+         renderRoundedRectShadow(painter, shadowedRect, shadowColor(palette), shadowRadius);
+     }
+ 
+@@ -735,7 +735,7 @@
+     painter->setRenderHint(QPainter::Antialiasing, true);
+     painter->setBrush(bgBrush);
+     painter->setPen(QPen(penBrush, PenWidth::Frame));
+-    const qreal radius = roundButton ? roundRadius : frameRadius(PenWidth::Frame);
++    const qreal radius = roundButton ? roundRadius : frameRadiusForNewPenWidth(controlRadius(), PenWidth::Frame);
+     painter->drawRoundedRect(frameRect, radius, radius);
+ }
+ 
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezehelper.h b/kstyle/breezehelper.h
+--- a/kstyle/breezehelper.h
++++ b/kstyle/breezehelper.h
+@@ -177,7 +177,7 @@
+     void renderFocusLine(QPainter *, const QRectF &, const QColor &) const;
+ 
+     //* generic frame
+-    void renderFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline = QColor()) const;
++    void renderFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline = QColor(), qreal cornerRadius = Metrics::Frame_FrameRadius) const;
+ 
+     //* generic frame, with separators only on the side
+     void renderFrameWithSides(QPainter *, const QRectF &, const QColor &color, Qt::Edges edges, const QColor &outline = QColor()) const;
+@@ -347,6 +347,13 @@
+         return qMax(Metrics::Frame_FrameRadius - (0.5 * penWidth) + bias, 0.0);
+     }
+ 
++    //* plasma-glass: the corners of buttons, fields, dropdowns and spin boxes, which follow those of the window's glass
++    static qreal controlRadius()
++    {
++        return s_controlRadius;
++    }
++    static inline qreal s_controlRadius = Metrics::Frame_FrameRadius; // (GlassStyle::controlRadius(), by the plugin)
++
+     //* frame radius with new pen width
+     constexpr qreal frameRadiusForNewPenWidth(const qreal oldRadius, const int penWidth) const
+     {
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezestyle.cpp b/kstyle/breezestyle.cpp
+--- a/kstyle/breezestyle.cpp
++++ b/kstyle/breezestyle.cpp
+@@ -4077,7 +4077,7 @@
+         const auto &background = palette.color(QPalette::Base);
+         const auto outline(hasHighlightNeutral(widget, option, mouseOver, hasFocus) ? _helper->neutralText(palette).lighter(mouseOver || hasFocus ? 150 : 100)
+                                                                                     : _helper->frameOutlineColor(palette, mouseOver, hasFocus, opacity, mode));
+-        _helper->renderFrame(painter, rect, background, outline);
++        _helper->renderFrame(painter, rect, background, outline, Helper::controlRadius());
+     }
+ 
+     return true;
+@@ -4595,7 +4595,7 @@
+         // NOTE: working around weird issue with flat toolbuttons having unusually wide rects
+         const auto clipRect = baseRect.adjusted(0, 0, flat ? -Metrics::ToolButton_InlineIndicatorWidth - Metrics::ToolButton_ItemSpacing * 2 : 0, 0);
+         painter->setClipRect(visualRect(option, clipRect));
+-        baseRect.adjust(0, 0, Metrics::Frame_FrameRadius + PenWidth::Shadow, 0);
++        baseRect.adjust(0, 0, qCeil(Helper::controlRadius()) + PenWidth::Shadow, 0);
+         baseRect = visualRect(option, baseRect);
+     }
+ 
+@@ -5013,7 +5013,7 @@
+     QRect baseRect = option->rect;
+     const auto clipRect = visualRect(option, baseRect);
+     painter->setClipRect(clipRect);
+-    baseRect.adjust(-Metrics::Frame_FrameRadius - qRound(PenWidth::Shadow), 0, 0, 0);
++    baseRect.adjust(-qCeil(Helper::controlRadius()) - qRound(PenWidth::Shadow), 0, 0, 0);
+     baseRect = visualRect(option, baseRect);
+ 
+     QHash<QByteArray, bool> stateProperties;
+@@ -5034,10 +5034,10 @@
+     if (!flat || activeFocus || hovered || down || checked || penAnimation != AnimationData::OpacityInvalid) {
+         painter->setBrush(Qt::NoBrush);
+         if (option->direction == Qt::RightToLeft) {
+-            QRectF separatorRect = frameRect.adjusted(0, 0, -Metrics::Frame_FrameRadius - PenWidth::Shadow, 0);
++            QRectF separatorRect = frameRect.adjusted(0, 0, -qCeil(Helper::controlRadius()) - PenWidth::Shadow, 0);
+             painter->drawLine(separatorRect.topRight(), separatorRect.bottomRight());
+         } else {
+-            QRectF separatorRect = frameRect.adjusted(Metrics::Frame_FrameRadius + PenWidth::Shadow, 0, 0, 0);
++            QRectF separatorRect = frameRect.adjusted(qCeil(Helper::controlRadius()) + PenWidth::Shadow, 0, 0, 0);
+             painter->drawLine(separatorRect.topLeft(), separatorRect.bottomLeft());
+         }
+     }
+@@ -6646,6 +6646,8 @@
+          * unlike most abstract widget classes.
+          */
+         innerRect.adjust(1, 1, -1, -1);
++        innerRadius = std::min(Helper::controlRadius(), innerRect.height() / 2.0);
++        outerRadius = innerRadius + vmargin;
+         focusFramePath.addRoundedRect(innerRect, innerRadius, innerRadius);
+         outerRect = innerRect.adjusted(-hmargin, -vmargin, hmargin, vmargin);
+         focusFramePath.addRoundedRect(outerRect, outerRadius, outerRadius);
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kstyle/breezestyleplugin.cpp b/kstyle/breezestyleplugin.cpp
 --- a/kstyle/breezestyleplugin.cpp
 +++ b/kstyle/breezestyleplugin.cpp
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
   */
  
  #include "breezestyleplugin.h"
 +#include "breezeglassstyle.h"
++#include "breezehelper.h"
  #include "breezestyle.h"
  
  #include <QApplication>
-@@ -15,6 +16,9 @@
+@@ -15,6 +17,10 @@
  QStyle *StylePlugin::create(const QString &key)
  {
      if (key.compare(QLatin1String("breeze"), Qt::CaseInsensitive) == 0) {
-+        if (GlassStyle::wanted()) { // plasma-glass
++        Helper::s_controlRadius = GlassStyle::controlRadius(); // plasma-glass
++        if (GlassStyle::wanted()) {
 +            return new GlassStyle(new Style);
 +        }
          return new Style;

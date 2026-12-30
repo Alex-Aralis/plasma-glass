@@ -8,6 +8,29 @@ Names are those of their time. Until 2026-10-22 the glass was a patch to KWin's 
 `BlurEffect`); then `kwin-effect/liquidglass.cpp`, all in one file; since 2026-12-26 it's spread over `kwin-effect/glass*.cpp`
 (AGENTS.md's Layout). What the entries say about "blur.cpp" or "liquidglass.cpp" is mostly in one of those now.
 
+## 2026-12-30: buttons as round as the corners they're in
+
+The user, with a picture of System Settings' Apply button (5 px corners) in the window's corner (20 px): "either make these
+buttons space filling, or have the radius match the corner. this goes for the entire style."
+
+- The radius. Filling the space only suits windows with a bar of buttons along the bottom, and it's laid out by each program; a
+  radius goes for every button there is. Two corners run side by side when the inner one's radius is the outer one's less the
+  gap: 20 - 6 = 14 in windows, and 26 - 12 = 14 in popups, so it's one number. Rows and tabs go on filling the space.
+- Breeze draws the buttons, fields and dropdowns of widget and QML programs alike: one constant became
+  `Helper::controlRadius()`. It's set in every program, not in the glass ones only, or the same button would differ from one to the
+  next. Without the glass or a Liquid Glass style it's Breeze's 5, pixel for pixel. Group boxes, text areas, checkboxes and
+  menus keep their 5: they lie in no corner.
+- Kirigami draws messages, cards and dialogs in a window itself, with `Units.cornerRadius`; with buttons of 14 in it, a dialog of 5
+  had the same fault the other way round. It's 14 too now. The thumbnails' frames in System Settings' grids went with it, and their
+  square pictures touched the frame's curve: 8 there.
+- Plasma's popups had Breeze's opaque buttons with blue frames all along, as the style had no `widgets/button`. They're frosted
+  pills now, with a ring for the keyboard's focus. Fields went from 10 to 14, list highlights from 12 to 14 (with their padding of
+  12 kept), popups' tabs from 8 to 14.
+- A checkbox in Plasma is a button's frame at 16 px, and KSvg draws corner tiles at their size, however small the frame: two of 14
+  overlap in it. Hence the patch to libplasma; without it the box is round with four notches, but works.
+- The panel's pills went from 8 to 11: 16 - 4 = 12 would fit its round end exactly. At 1.1 the launcher's, 24 px wide, then had a brighter line
+  down its middle, its corner tiles overlapping by a pixel; 11 has none, and the icon at the end is a circle in the panel's own curve.
+
 ## 2026-12-29: a line between System Settings' search field and its list
 
 The user, with a dashed red line drawn between the search field and the open "Quick Settings" row: "there should be a divider or

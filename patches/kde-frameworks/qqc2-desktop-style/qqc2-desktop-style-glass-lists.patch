@@ -1,3 +1,30 @@
+diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp b/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
+--- a/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
++++ b/kirigami-plasmadesktop-integration/plasmadesktopunits.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include "plasmadesktopunits.h"
+ 
++#include <KConfig>
+ #include <KConfigGroup>
+ #include <KSharedConfig>
+ 
+@@ -32,6 +33,15 @@
+         updateAnimationSpeed();
+     });
+     updateAnimationSpeed();
++
++    // What Kirigami draws itself (messages, cards, dialogs in a window) is as round as Breeze's buttons are with a Liquid Glass
++    // style: the same sum as breezeglassstyle.cpp's controlRadius()
++    const KConfig glass(QStringLiteral("plasma-glassrc"), KConfig::NoGlobals);
++    const KConfigGroup windows = glass.group(QStringLiteral("Windows"));
++    const QString theme = KConfig(QStringLiteral("plasmarc")).group(QStringLiteral("Theme")).readEntry("name", QString());
++    if (windows.readEntry("enabled", true) && theme.startsWith(QLatin1String("liquid-glass"))) {
++        setcornerRadius(qMax(windows.readEntry("radius", 20.0) - 6, cornerRadius()));
++    }
+ }
+ 
+ // Copy from plasma-framework/src/declarativeimports/core/units.cpp, since we don't want to depend on plasma-framework here
 diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/org.kde.desktop/CheckDelegate.qml b/org.kde.desktop/CheckDelegate.qml
 --- a/org.kde.desktop/CheckDelegate.qml
 +++ b/org.kde.desktop/CheckDelegate.qml
