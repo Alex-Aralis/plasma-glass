@@ -191,4 +191,7 @@ Each has its story in HISTORY.md.
 
 - KWin's own window shortcuts (Alt+F4, Meta+Q) once died during preview work, fixed by a relogin (main box, 2026-10-12). If it comes
   back, see whether `globalShortcutPressed` reaches `/component/kwin` before relogging.
+- `popup.sh notify` at `WIDTH=1600 HEIGHT=1000 SCALE=1.1` crashes the preview's plasmashell every time, in Qt's
+  `QWaylandXdgSurface::applyConfigure()` (a black picture; 2026-12-30, with the packages of the day before too). At 1920x1200 it
+  never did. Not looked into; plasmashell's own crash there would be the same Qt code.
 - With two rows of tasks the pills' corners (15 px each with their gap) don't quite fit a row of a 44 px panel.
