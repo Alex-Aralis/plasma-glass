@@ -1446,8 +1446,8 @@ diff -ruN '--exclude=*.orig' '--exclude=*.rej' a/applets/systemtray/qml/main.qml
                  Layout.fillHeight: !vertical
                  Layout.alignment: vertical ? Qt.AlignVCenter : Qt.AlignHCenter
                  iconSize: tasksGrid.itemSize
-+                // plasma-glass: as much room as the other icons have
-+                room: currentItemHighLight.filled ? tasksGrid.cellSpacing : 0
++                // plasma-glass: as much room as the other icons have (the tray is a small spacing wider than what's in it, and gives it that)
++                room: currentItemHighLight.filled ? tasksGrid.cellSpacing - Kirigami.Units.smallSpacing : 0
                  visible: root.hiddenLayout.itemCount > 0
              }
          }
